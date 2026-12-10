@@ -17,14 +17,15 @@ $tool = Join-Path $env:USERPROFILE 'Projects\SE-Offline-Server'
 
 foreach ($game in 'SpaceEngineers', 'SpaceEngineersDedicated', 'Interim', 'Legacy', 'MagnetarLegacy', 'MagnetarInterim') {
     if (Get-Process -Name $game -ErrorAction SilentlyContinue) {
-        Write-Error "$game is running. Close it before a scenario run (the run starts its own server)."
+        # Not Write-Error: with ErrorActionPreference Stop it would end the script with exit 1, not 100.
+        [Console]::Error.WriteLine("$game is running. Close it before a scenario run (the run starts its own server).")
         exit 100
     }
 }
 
 function Build($project) {
     dotnet build $project -c Release -v quiet -nologo | Out-Host
-    if ($LASTEXITCODE -ne 0) { Write-Error "Build failed: $project"; exit 100 }
+    if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine("Build failed: $project"); exit 100 }
 }
 Build (Join-Path $tool 'Driver\SEOfflineServer.csproj')
 Build (Join-Path $repo 'tools\scenarios\Spacefarer.Scenarios.csproj')

@@ -43,6 +43,8 @@ namespace Spacefarer.Core
 			{
 				var info = StatInfo.For((GearStat)i);
 				var value = m_values[i];
+				if (float.IsNaN(value))
+					value = 0f;
 				result.m_values[i] = value < info.Min ? info.Min : value > info.Max ? info.Max : value;
 			}
 

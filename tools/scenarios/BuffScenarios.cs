@@ -30,7 +30,8 @@ namespace Spacefarer.Scenarios
 	/// <summary>
 	/// Phase 1 research (plan, "Buffs"): the mod's buff tables replace the game's, a player's body carries all five
 	/// buffs at level 0, and setting a level applies the table's value: a full Field Mk5 kit through Core's levers,
-	/// then a penalty from the falling half of a table. Time alone doesn't move a level, and a reload keeps them.
+	/// then a penalty from the falling half of a table. Time alone doesn't move a level, and on a reload the mod takes the
+	/// body over from its gear (none yet: level 0), as it does for characters from before the mod.
 	/// </summary>
 	public sealed class BuffTablesDriveAPlayerBody : Scenario
 	{
@@ -82,10 +83,12 @@ namespace Spacefarer.Scenarios
 			yield return 30;
 			if (!Check(m_character != null, "the body reloads from its save"))
 				yield break;
+			// The levels are saved with the body (first run, 2026-12-10), but the mod sets them from the character's gear as
+			// it enters the world. Nobody wears gear yet, so the saved levels give way to level 0 and the game's values.
 			buffs = Bodies.Buffs(m_character);
-			Check(buffs[BuffKind.MaxHealth].Level == levers.BuffLevels[(int)BuffKind.MaxHealth] && buffs[BuffKind.Movement].Level == slow, "the levels are saved with the body");
-			Check(Math.Abs(m_character.StatComp.Health.MaxValue - levers.MaxHealth) < 0.01f && Math.Abs(m_character.MovementSpeedMultiplier - 0.8f) < 0.001f,
-				"and applied again on load with the world option on (health " + m_character.StatComp.Health.MaxValue + ", movement x" + m_character.MovementSpeedMultiplier + ")");
+			Check(buffs.All(p => p.Value.Level == 0), "the mod takes the reloaded body over: every level 0 (" + string.Join(", ", buffs.Select(p => p.Key + " " + p.Value.Level)) + ")");
+			Check(Math.Abs(m_character.StatComp.Health.MaxValue - 100f) < 0.01f && Math.Abs(m_character.MovementSpeedMultiplier - 1f) < 0.001f,
+				"and the game's values apply (health " + m_character.StatComp.Health.MaxValue + ", movement x" + m_character.MovementSpeedMultiplier + ")");
 		}
 
 		public override void Cleanup()
@@ -137,9 +140,9 @@ namespace Spacefarer.Scenarios
 			if (!Check(m_character != null, "the body reloads"))
 				yield break;
 			buffs = Bodies.Buffs(m_character);
-			Check(buffs[BuffKind.Movement].Level == fast, "the level is saved (" + buffs[BuffKind.Movement].Level + ")");
+			Check(buffs[BuffKind.Movement].Level == 0, "the mod takes the reloaded body over with the option off too (level " + buffs[BuffKind.Movement].Level + ")");
 			Log("after a reload with the option off: health max " + m_character.StatComp.Health.MaxValue + ", movement x" + m_character.MovementSpeedMultiplier +
-				" (the game skips applying on load while the option is off, so the mod must apply again)");
+				" (the game applies nothing on load while the option is off; a level change still applies)");
 			buffs[BuffKind.Movement].Level = 0;
 			buffs[BuffKind.Movement].Level = fast;
 			yield return 2;

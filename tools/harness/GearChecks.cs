@@ -116,7 +116,9 @@ namespace Spacefarer.Harness
 				Check.Equal("Component/InteriorPlate x6, Ingot/Nickel x10", Costs(suit3), "Mk3 upgrade: Amount + PerLevel");
 			}
 
-			Check.Equal(null, catalog.Part("SF_FieldSuit_Mk5").NextId, "Mk5 is the top");
+			var suit5 = catalog.Part("SF_FieldSuit_Mk5");
+			if (Check.NotNull(suit5, "SF_FieldSuit_Mk5"))
+				Check.Equal(null, suit5.NextId, "Mk5 is the top");
 			Check.Equal(2, catalog.BasicAssemblerMaxLevel, "Basic Assembler crafts Mk1 and Mk2");
 			Check.NotNull(catalog.Set("Field"), "the Field set");
 		}
@@ -141,14 +143,32 @@ namespace Spacefarer.Harness
 			noUpgrade.Upgrade.Clear();
 			xml.Lines.Add(noUpgrade);
 			xml.Lines.Add(Line("Bad Id", "Gloves", 1, "Health", 1f));
+			xml.Lines.Add(Line("NotANumber", "Pack", 1, "Carry", float.NaN));
+			var huge = Line("Huge", "Pack", 3, "Carry", 1f);
+			huge.Upgrade[0].Amount = int.MaxValue;
+			huge.Upgrade[0].PerLevel = 1;
+			xml.Lines.Add(huge);
+			xml.Lines.Add(null);
 
 			var errors = new List<string>();
 			var catalog = GearCatalog.Build(xml, errors);
 			Check.Equal(2, catalog.Parts.Count, "only the good line's two parts load");
 			Check.That(catalog.Part("Good_Mk2") != null && catalog.Part("Good_Mk2").Slot == GearSlot.Helmet, "the first Good line wins");
-			foreach (var expected in new[] { "unknown slot 'Hat'", "unknown stat 'Luck'", "must be Type/Subtype", "defined twice", "unknown set 'Nope'", "Levels must be", "Upgrade ingredient", "letters, digits", "needs 2 to" })
+			foreach (var expected in new[] { "unknown slot 'Hat'", "unknown stat 'Luck'", "must be Type/Subtype", "defined twice", "unknown set 'Nope'", "Levels must be", "Upgrade ingredient", "letters, digits", "needs 2 to", "needs numbers", "grows past", "empty Line" })
 				Check.That(errors.Any(e => e.Contains(expected)), "reports: " + expected);
-			Check.Equal(9, errors.Count, "one error per bad entry (" + string.Join("; ", errors) + ")");
+			Check.Equal(12, errors.Count, "one error per bad entry (" + string.Join("; ", errors) + ")");
+
+			var nanStep = new GearCatalogXml { RarityStepPercent = float.NaN };
+			var rare = Line("Rare", "Helmet", 1, "Health", 10f);
+			rare.Rarity = 1;
+			nanStep.Lines.Add(rare);
+			var stepErrors = new List<string>();
+			var stepped = GearCatalog.Build(nanStep, stepErrors);
+			Check.That(stepErrors.Any(e => e.Contains("RarityStepPercent")), "a NaN rarity step is reported");
+			Check.Near(10.5f, stepped.Part("Rare_Mk1") == null ? 0f : stepped.Part("Rare_Mk1").Stats[GearStat.Health], 0.0001f, "and the default 5% is used");
+			var nan = new StatSheet();
+			nan[GearStat.Health] = float.NaN;
+			Check.Equal(0f, nan.Clamped()[GearStat.Health], "a NaN stat clamps to 0");
 		}
 
 		public static void Sums()
@@ -156,15 +176,15 @@ namespace Spacefarer.Harness
 			Check.Section("GearStats");
 			var catalog = Shipped();
 			var loadout = new Loadout();
-			loadout.Equip(catalog.Part("SF_FieldHelmet_Mk1"));
-			loadout.Equip(catalog.Part("SF_FieldSuit_Mk2"));
+			Wear(loadout, catalog, "SF_FieldHelmet_Mk1");
+			Wear(loadout, catalog, "SF_FieldSuit_Mk2");
 			Check.Equal("Health=30,OxygenUse=-3,ArmourImpact=2,ArmourThermal=8,ArmourRadiation=4,SuitEnergy=20",
 				GearStats.Sum(catalog, loadout, null).ToString(), "two Field pieces: their stats plus the 2-piece bonus");
-			loadout.Equip(catalog.Part("SF_WorkGloves_Mk1"));
-			loadout.Equip(catalog.Part("SF_FieldBoots_Mk1"));
+			Wear(loadout, catalog, "SF_WorkGloves_Mk1");
+			Wear(loadout, catalog, "SF_FieldBoots_Mk1");
 			Check.Equal("Health=35,MoveSpeed=2,WeldSpeed=8,GrindSpeed=8,OxygenUse=-8,ArmourImpact=6,ArmourThermal=8,ArmourRadiation=4,SuitEnergy=20",
 				GearStats.Sum(catalog, loadout, null).ToString(), "four pieces: only the 4-piece bonus counts");
-			Check.Equal("SF_FieldHelmet_Mk1", loadout.Equip(catalog.Part("SF_FieldHelmet_Mk3")), "equipping returns the part it replaced");
+			Check.Equal("SF_FieldHelmet_Mk1", Wear(loadout, catalog, "SF_FieldHelmet_Mk3"), "equipping returns the part it replaced");
 			Check.Equal("SF_FieldBoots_Mk1", loadout.Unequip(GearSlot.Boots), "unequipping returns the part");
 			Check.Equal(3, loadout.Worn().Count(), "three worn");
 
@@ -184,8 +204,8 @@ namespace Spacefarer.Harness
 			Check.Equal(0, errors.Count, "test catalogue builds (" + string.Join("; ", errors) + ")");
 			Check.Near(11f, tools.Part("Rare_Mk1").Stats[GearStat.GrindSpeed], 0.0001f, "rarity 2 at 5% a step: x1.1");
 			var kit = new Loadout();
-			kit.Equip(tools.Part("Weld_Mk1"));
-			kit.Equip(tools.Part("Cap_Mk1"));
+			Wear(kit, tools, "Weld_Mk1");
+			Wear(kit, tools, "Cap_Mk1");
 			Check.Equal("Health=1", GearStats.Sum(tools, kit, null).ToString(), "a tool part counts for nothing, set included, while its tool isn't in hand");
 			Check.Equal("Health=1", GearStats.Sum(tools, kit, GearSlot.Grinder).ToString(), "nor while another tool is");
 			Check.Equal("Health=51,WeldSpeed=10", GearStats.Sum(tools, kit, GearSlot.Welder).ToString(), "with the welder in hand: its stats and the set bonus");
@@ -250,6 +270,13 @@ namespace Spacefarer.Harness
 			sheet[GearStat.SuitEnergy] = 10f;
 			sheet[GearStat.JetpackThrust] = 4f;
 			Check.Equal("Health +5 HP\nJetpack thrust +4% (needs the server and client plugins)\nSuit energy +10% (needs the server plugin)", StatText.Lines(sheet), "lines with plugin notes");
+		}
+
+		/// <summary>Equips a part the catalogue must have, recording a failure instead of throwing when it doesn't.</summary>
+		private static string Wear(Loadout loadout, GearCatalog catalog, string id)
+		{
+			var part = catalog.Part(id);
+			return Check.NotNull(part, id) ? loadout.Equip(part) : null;
 		}
 
 		private static GearCatalog Shipped()

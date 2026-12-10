@@ -56,7 +56,9 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
   penalties (heavy armour slows). Only the player containers carry buffs, so overriding affects nobody else.
 - **Phase 1 findings** (SE Offline-Server scenarios, 2026-12-10, `tools/scenarios/BuffScenarios.cs`):
   - The override loads, no level moves by itself, setting a level applies the table's value at once, and levels
-    are saved with the body.
+    are saved with the body. Levels a character earned under the game's own tables would mean something else in
+    ours, so the server sets every character's levels from its gear as it enters the world (`Game/GearBuffs`;
+    level 0 until phase 2 lets anyone wear gear).
   - **With the world option `EnableSurvivalBuffs` off,** a level change still applies, but a loaded or streamed-in
     body is not re-applied (`MySurvivalBuffBase.OnAddedToScene`): it shows the game's base values until the level
     changes. **Decision (user, 2026-12-10): require the option.** Gear's buff stats work only with Survival Buffs on;

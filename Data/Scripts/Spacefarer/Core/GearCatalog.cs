@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Spacefarer.Core
@@ -43,7 +44,8 @@ namespace Spacefarer.Core
 			}
 
 			var rarityStep = xml.RarityStepPercent;
-			if (rarityStep < 0f || rarityStep > 100f)
+			// Written so NaN fails too.
+			if (!(rarityStep >= 0f && rarityStep <= 100f))
 			{
 				errors.Add("RarityStepPercent " + rarityStep + " is outside 0 to 100; using 5");
 				rarityStep = 5f;
@@ -57,9 +59,21 @@ namespace Spacefarer.Core
 			}
 
 			foreach (var set in xml.Sets ?? new List<GearSetXml>())
-				catalog.AddSet(set, errors);
+			{
+				if (set == null)
+					errors.Add("an empty Set entry is skipped");
+				else
+					catalog.AddSet(set, errors);
+			}
+
 			foreach (var line in xml.Lines ?? new List<GearLineXml>())
-				catalog.AddLine(line, rarityStep, errors);
+			{
+				if (line == null)
+					errors.Add("an empty Line entry is skipped");
+				else
+					catalog.AddLine(line, rarityStep, errors);
+			}
+
 			return catalog;
 		}
 
@@ -89,6 +103,12 @@ namespace Spacefarer.Core
 			foreach (var cost in costs ?? new List<GearCostXml>())
 			{
 				string type, subtype;
+				if (cost == null)
+				{
+					errors.Add(where + ": an empty entry");
+					return null;
+				}
+
 				if (!SplitItem(cost.Item, out type, out subtype))
 				{
 					errors.Add(where + ": item '" + cost.Item + "' must be Type/Subtype");
@@ -136,6 +156,11 @@ namespace Spacefarer.Core
 			return true;
 		}
 
+		private static bool IsFinite(float value)
+		{
+			return !float.IsNaN(value) && !float.IsInfinity(value);
+		}
+
 		private static bool IsId(string id)
 		{
 			if (string.IsNullOrEmpty(id))
@@ -177,9 +202,16 @@ namespace Spacefarer.Core
 				foreach (var stat in bonus.Stats ?? new List<GearStatXml>())
 				{
 					GearStat which;
-					if (!StatInfo.TryParse(stat.Name, out which))
+					if (stat == null || !StatInfo.TryParse(stat.Name, out which))
 					{
-						errors.Add("set " + xml.Id + ": unknown stat '" + stat.Name + "'");
+						errors.Add("set " + xml.Id + ": unknown stat '" + (stat == null ? string.Empty : stat.Name) + "'");
+						ok = false;
+						continue;
+					}
+
+					if (!IsFinite(stat.Base))
+					{
+						errors.Add("set " + xml.Id + ": " + stat.Name + " needs a number");
 						ok = false;
 						continue;
 					}
@@ -231,7 +263,7 @@ namespace Spacefarer.Core
 				return;
 			}
 
-			if (xml.Mass <= 0f || xml.Volume <= 0f)
+			if (!(xml.Mass > 0f) || !(xml.Volume > 0f) || !IsFinite(xml.Mass) || !IsFinite(xml.Volume))
 			{
 				errors.Add(where + "Mass and Volume must be above 0");
 				return;
@@ -247,9 +279,15 @@ namespace Spacefarer.Core
 			foreach (var stat in xml.Stats ?? new List<GearStatXml>())
 			{
 				GearStat which;
-				if (!StatInfo.TryParse(stat.Name, out which))
+				if (stat == null || !StatInfo.TryParse(stat.Name, out which))
 				{
-					errors.Add(where + "unknown stat '" + stat.Name + "'");
+					errors.Add(where + "unknown stat '" + (stat == null ? string.Empty : stat.Name) + "'");
+					return;
+				}
+
+				if (!IsFinite(stat.Base) || !IsFinite(stat.PerLevel))
+				{
+					errors.Add(where + stat.Name + " needs numbers for Base and PerLevel");
 					return;
 				}
 
@@ -270,6 +308,15 @@ namespace Spacefarer.Core
 			{
 				errors.Add(where + "needs at least one Upgrade ingredient for its levels above Mk1");
 				return;
+			}
+
+			foreach (var cost in upgrade)
+			{
+				if (cost.Amount + ((long)cost.PerLevel * Math.Max(0, xml.Levels - 2)) > int.MaxValue)
+				{
+					errors.Add(where + "Upgrade " + cost.Item + " grows past " + int.MaxValue + " by Mk" + xml.Levels);
+					return;
+				}
 			}
 
 			var rarityScale = 1f + (xml.Rarity * rarityStep / 100f);
