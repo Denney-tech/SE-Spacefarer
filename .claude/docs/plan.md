@@ -65,9 +65,18 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
   - The server asks the clients for a character's verified sets, preferring other players' clients over the
     owner's. Without the plugin this is the whole check.
   - Once verified, a skin is remembered as owned for that identity, so overrides (below) work without wearing it.
-    The server plugin re-checks against Steam's signed inventory data.
-  - Limits: alone on a dedicated server, only the owner's client answers (a modified game could lie; the server
-    plugin closes this); crossplay data is unsigned.
+    A remembered skin lapses after a world setting `SkinMemoryHours` (default 24, real hours) unless the game
+    verifies it again; wearing it in the customization screen renews it. This bounds how long a traded-away skin
+    keeps working. The gear screen shows when each remembered skin lapses.
+  - With the server plugin, every time the game sends a player's signed skin data (each spawn, and whenever another
+    client asks the owner to resend) the plugin checks the signature with Steam, then binds the data to the sender
+    with Steam's `CheckResultSteamID` against the sending client's Steam id. Data that fails either check is
+    rejected and its remembered skin dropped. The game itself never calls `CheckResultSteamID`, so whether it works
+    on a dedicated server is checked in phase 6; until it is, the plugin only verifies the signature, and replayed
+    data from another player stays a known gap.
+  - Limits: without the plugin, nothing ties signed data to its owner, so a modified game can replay another
+    player's data or lie about what it verified; alone on a dedicated server only the owner's client answers.
+    Crossplay data is unsigned, so there is no proof at all.
 - **Stats** (user, 2026-12-10): themed stats per set (Hazmat radiation, Frozen cold, Miner drilling, Soldier
   armour), a set bonus for wearing a full set, and a rarity bonus.
 - **Cosmetic overrides** (user, 2026-12-10): sets with no theme to draw stats from (for example Tuxedo, Rainbow,
@@ -108,7 +117,7 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
 4. **Offline rendering:** `dump-character` in SE Offline and the viewer, mounting the mod and plugins; render
    checks for each part.
 5. **Steam skins as gear:** the skin parts, bots wearing them, players' ownership.
-6. **Plugins:** server (jetpack, tanks and suit energy per character; skin ownership checks; removing an NPC set),
+6. **Plugins:** server (jetpack, tanks and suit energy per character; skin ownership checks bound to the sender with `CheckResultSteamID`; removing an NPC set),
    client (movement and jetpack prediction; applying an owned skin from the gear screen). The handshake that turns
    the labels off.
 7. **API** for other mods, then Hired Hands' crew wearing gear (in Hired Hands).
