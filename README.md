@@ -16,6 +16,25 @@ Early development: nothing is playable yet.
 
 Hired Hands (crew for hire) will dress its crew in Spacefarer gear once this mod exists.
 
+## Gear so far
+
+- **Six starter lines,** Mk1 to Mk5: Field Helmet, Field Suit, Work Gloves, Field Boots, Plate Carrier and Cargo
+  Pack, all in the Field kit set (bonuses at 2, 4 and 6 pieces). Mk1 and Mk2 are made in the Basic Assembler, every
+  level in the Large Assembler; each level is made from the one below plus materials. Item descriptions list the
+  stats and mark those that need the plugins. Wearing them comes next; for now they are items only.
+- **The game's Survival Buffs now come from gear.** Spacefarer replaces their tables, so nobody gains buffs from
+  time alive any more; a character without gear keeps the game's base values.
+
+## World settings
+
+`Settings.xml` in the mod's folder of the world's storage, written with the defaults on first load:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `GearOnDeath` | `Drop` | `Drop`: worn gear goes into the body's inventory. `Keep`: it stays with the player. |
+| `SkinMemoryHours` | 24 | Real hours a verified Steam skin counts as owned without being verified again. |
+| `ArmourCapPercent` | 75 | The most any armour stat can reduce damage. |
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE).

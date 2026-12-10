@@ -27,6 +27,13 @@ namespace Spacefarer.Harness
             Console.WriteLine("FAIL [" + s_section + "] " + what);
         }
 
+        /// <summary>Records whether <paramref name="value"/> is set, and returns it, so a check can guard the next ones.</summary>
+        public static bool NotNull(object value, string what)
+        {
+            That(value != null, what + " exists");
+            return value != null;
+        }
+
         public static void Equal<T>(T expected, T actual, string what)
         {
             That(EqualityComparer<T>.Default.Equals(expected, actual), what + " (expected <" + expected + ">, got <" + actual + ">)");

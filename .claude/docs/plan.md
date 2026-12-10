@@ -49,11 +49,22 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
   and rifle stats through the plugin.
 - Each stat carries a flag for whether it needs a plugin; the gear screen labels those "no effect without the
   plugin" when the plugin isn't answering.
-- **Buffs:** gear replaces the game's time-alive buffs. Spacefarer overrides the five vanilla buff definitions
-  with longer tables and sets `ProgressionTime` out of reach, so the level comes only from gear. **Open (research
-  in phase 1):** overriding the vanilla definitions is the simple route but affects every character; the
-  alternative is new buff subtypes on our own containers, which can't reach players' `Default_Astronaut` without
-  overriding it.
+- **Buffs** (settled in phase 1): gear replaces the game's time-alive buffs. Spacefarer overrides the five vanilla
+  buff definitions (subtype `Default`, generated from `Core/BuffTables.cs`) with longer tables and sets
+  `ProgressionTime` to `int.MaxValue`, so the level comes only from gear. Level 0 is the game's own value, so a
+  character nobody dresses is unchanged; each table rises from neutral and then falls below it, which gives
+  penalties (heavy armour slows). Only the player containers carry buffs, so overriding affects nobody else.
+- **Phase 1 findings** (SE Offline-Server scenarios, 2026-12-10, `tools/scenarios/BuffScenarios.cs`):
+  - The override loads, no level moves by itself, setting a level applies the table's value at once, and levels
+    are saved with the body.
+  - **With the world option `EnableSurvivalBuffs` off,** a level change still applies, but a loaded or streamed-in
+    body is not re-applied (`MySurvivalBuffBase.OnAddedToScene`): it shows the game's base values until the level
+    changes. Phase 2 re-applies after every spawn and load, and for joining clients, by setting each level to 0 and
+    back, or asks the user to require the option. With the option on, the game also shows its "buffs lost" notice on
+    death (cosmetic).
+  - **Bots:** the game's NPC models carry no buffs, so for them the buff stats need the server plugin; health works
+    through `SetMaxValue`, which holds. A player-model body under an NPC identity takes buff levels like a player's,
+    so a mod that builds its own bot containers (Hired Hands) can add the five buffs to them.
 
 ### Steam skins as gear
 - A Steam-skin part exists per piece (for example `SF_Skin_Veteran_Helmet`), acquired like any part.
@@ -107,12 +118,12 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
 - Later, viewer only: SE Generator places crew models on grids from its crew complement.
 
 ## Phases
-1. **Core and data:** slots, part definitions, stat sums, levers, settings, the part XML and a generator for the
-   item, blueprint and asset-modifier SBCs (like Hired Hands' `Build-BotData.py`). Harness checks. Research
-   scenario: buff tables overridden, levels set on a player stand-in and a bot, health and speed read back.
+1. **Core and data** (done 2026-12-10): slots, part definitions, stat sums, levers, settings, `Data/Spacefarer/Gear.xml`
+   and `tools/gen` (C#, compiling Core) for the buff, item and blueprint SBCs. Harness checks, and the research
+   scenarios above. The asset-modifier SBCs move to phase 3, with the looks they describe.
 2. **Wearing gear (mod):** the worn record by identity, equip and unequip, levers applied on the server,
    `PlayerSpawned` re-apply, `GearOnDeath`, the Rich HUD gear screen. Scenarios on SE Offline-Server.
-3. **Looks (mod):** our own texture sets per part, drawn on every client and synced; attached models on bones; the
+3. **Looks (mod):** our own texture sets per part (asset-modifier SBCs from `tools/gen`), drawn on every client and synced; attached models on bones; the
    first art from the game's own meshes and skin textures.
 4. **Offline rendering:** `dump-character` in SE Offline and the viewer, mounting the mod and plugins; render
    checks for each part.
@@ -120,7 +131,8 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
 6. **Plugins:** server (jetpack, tanks and suit energy per character; skin ownership checks bound to the sender with `CheckResultSteamID`; removing an NPC set),
    client (movement and jetpack prediction; applying an owned skin from the gear screen). The handshake that turns
    the labels off.
-7. **API** for other mods, then Hired Hands' crew wearing gear (in Hired Hands).
+7. **API** for other mods, then Hired Hands' crew wearing gear (in Hired Hands, once Spacefarer reaches the
+   milestone the user sets; its crew containers can carry the five buffs, see "Phase 1 findings").
 8. **Later:** experience, skills and progression unlocks; durability; station stores, loot and the gear fabricator.
 
 ## Open and notes

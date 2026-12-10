@@ -202,9 +202,9 @@ without subscribing; neither states a licence, and we copy no code).
     grids from SE Offline's dumps, with the Spacefarer mod and plugin mounted for end-to-end tests. It pairs later
     with SE Generator's crew complement, which could place character models on grids (viewer only).
 
-Unchecked, for a scenario before building: buff levels on a bot body (whether progression runs for a bot's player
-id, and whether buffs apply with the world option off), `ChangeModelAndColor` on a crew bot (id, inventory, tools),
-and whether a client sees a changed `MaxVolume`.
+Unchecked, for a scenario before building: `ChangeModelAndColor` on a crew bot (id, inventory, tools), and whether
+a client sees a changed `MaxVolume`. Buff levels on bot bodies and with the world option off were checked in
+Spacefarer's phase 1 (plan.md, "Phase 1 findings").
 
 ## Steam skins as gear (research, 2026-12-10)
 - **Vanilla flow:** the customization screen (`MyGuiScreenLoadInventory.UseItem`) sends Steam-signed check data

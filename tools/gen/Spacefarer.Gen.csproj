@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Writes the mod's generated definitions from Data/Spacefarer/Gear.xml and Core's buff tables, compiling the mod's
+    Core sources unchanged so the mod and its data can't disagree.
+
+    Run it with "dotnet run" on this project (CLAUDE.md, "Gates"); pass the check argument to only compare, which
+    exits 1 when an output is stale.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Data\Scripts\Spacefarer\Core\**\*.cs" />
+    <Compile Include="*.cs" />
+  </ItemGroup>
+</Project>

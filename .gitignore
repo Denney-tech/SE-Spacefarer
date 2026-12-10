@@ -3,6 +3,8 @@ tools/mdk2/obj/
 tools/mdk2/mdk.local.ini
 tools/harness/bin/
 tools/harness/obj/
+tools/gen/bin/
+tools/gen/obj/
 tools/scenarios/bin/
 tools/scenarios/obj/
 *.user
