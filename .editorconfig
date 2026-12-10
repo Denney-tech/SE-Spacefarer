@@ -1,0 +1,169 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = tab
+indent_size = 4
+tab_width = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{csproj,props,targets,json,yml,yaml,md}]
+indent_style = space
+indent_size = 2
+
+# ============================================================================
+# Lint policy
+#
+# Precedence, in order:
+#   1. Keen's own conventions win. Mod code that reads like the engine it lives
+#      in is worth more than agreement with a style guide written for
+#      application code. Where a precedent exists, the rule is disabled HERE
+#      with the citation that established it.
+#   2. No Keen precedent? Follow the rule. Left at its default severity below.
+#   3. Following it would break the C# 6 ceiling, the mod API whitelist, or the
+#      game? Suppress, and say which.
+#
+# Every suppression names its evidence. Two kinds are cited:
+#
+#   [Bin64]  the installed game's own assemblies, decompiled with ilspycmd from
+#            %SteamLibrary%\common\SpaceEngineers\Bin64. Authoritative for
+#            naming and for member design; says NOTHING about formatting,
+#            because a decompiler emits its own.
+#   [Source] Keen's published source, github.com/KeenSoftwareHouse/SpaceEngineers,
+#            which is Keen-authored and Keen-formatted. The only thing that can
+#            evidence whitespace, braces and comment placement.
+#
+# "It is noisy" is not evidence. Add nothing here without one of the above.
+# ============================================================================
+
+[*.cs]
+
+# ---- Documentation ---------------------------------------------------------
+# Not a Keen-precedent call: a deliberate decision to opt in later rather than
+# gate day one on it. This codebase's comments carry the reasoning, and being
+# forced to write "<summary>Gets the count.</summary>" on every member is how
+# that habit dies.
+dotnet_diagnostic.SA1600.severity = none   # ElementsMustBeDocumented
+dotnet_diagnostic.SA1601.severity = none   # PartialElementsMustBeDocumented
+dotnet_diagnostic.SA1602.severity = none   # EnumerationItemsMustBeDocumented
+dotnet_diagnostic.SA1633.severity = none   # FileMustHaveHeader
+
+# SA0001 fires because the analysis projects do not emit a documentation file,
+# which is correct - they exist to analyse, not to ship a library. With the
+# XML-doc rules above off it reports only its own inapplicability, once per
+# build. StyleCop documents this as the GenerateDocumentationFile condition.
+dotnet_diagnostic.SA0001.severity = none   # XmlCommentAnalysisDisabled
+
+# ---- Field naming: the m_ / s_ prefixes ------------------------------------
+# [Bin64] Sandbox.Game.dll metadata carries 7,688 distinct m_-prefixed and 28
+#   distinct s_-prefixed field names. MyHudMarkerRender alone declares
+#   `private bool m_alwaysVisible`, `public List<PointOfInterest> m_group` and
+#   `private static float m_friendAntennaRange`.
+# [Source] Sandbox.Game/Game/Entities/Blocks/MyOreDetector.cs:31 -
+#   `private MyOreDetectorDefinition m_definition;`
+# This is the single strongest convention in the engine, and matching it is
+# what lets a reader move between mod code and a decompile without re-tuning.
+dotnet_diagnostic.SA1308.severity = none   # VariableNamesMustNotBePrefixed
+dotnet_diagnostic.SA1310.severity = none   # FieldNamesMustNotContainUnderscore
+dotnet_diagnostic.SA1311.severity = none   # StaticReadonlyFieldsMustBeginWithUpperCaseLetter
+
+# ---- SCREAMING_CASE constants ----------------------------------------------
+# [Bin64] MyHudMarkerRender: ENEMY_COLOR, FRIENDLY_COLOR, ID_RED_DOT_IGNORE_DEPTH.
+# [Source] Sandbox.Game/Game/Screens/Helpers/MyGps.cs -
+#   `internal static readonly int DROP_NONFINAL_AFTER_SEC = 180;`
+dotnet_diagnostic.CA1707.severity = none   # IdentifiersShouldNotContainUnderscores
+
+# ---- Implicit access modifiers ---------------------------------------------
+# [Source] MyOreDetector.cs:33,35 declare fields with NO access modifier at all -
+#   `MyOreDetectorComponent m_oreDetectorComponent = new MyOreDetectorComponent();`
+#   `Sync<bool> m_broadcastUsingAntennas;`
+dotnet_diagnostic.SA1400.severity = none   # AccessModifierMustBeDeclared
+
+# ---- Public fields on data types -------------------------------------------
+# [Bin64] MyHudMarkerRender.PointOfInterest exposes `public List<PointOfInterest> m_group`;
+#   VRageMath.Vector3D is a public struct whose entire surface is
+#   `public double X; public double Y; public double Z;`.
+# [Source] MyGps.cs - `public bool IsLocal = false;`
+# The mod's own SomYield / SensorArray / BodyMarker are the same thing: plain
+# data crossing a boundary, where a property would be ceremony around a field.
+dotnet_diagnostic.SA1401.severity = none   # FieldsMustBePrivate
+dotnet_diagnostic.CA1051.severity = none   # DoNotDeclareVisibleInstanceFields
+
+# ---- Braceless single-line guards ------------------------------------------
+# [Source] MyOreDetector.cs:52 -
+#   `if (MyTerminalControlFactory.AreControlsCreated<MyOreDetector>())`
+#   `    return;`
+#   and :127, the same shape with an assignment.
+dotnet_diagnostic.SA1503.severity = none   # BracesMustNotBeOmitted
+
+# ---- Comment and member packing --------------------------------------------
+# [Source] MyGps.cs opens comments directly against the code they describe -
+#   `//GPS entry may be confirmed or uncorfirmed. Uncorfirmed has valid DiscardAt.`
+#   with no blank line before it - and packs consecutive fields and properties
+#   with no blank line between them.
+# Note SA1512 is deliberately LEFT ON: Keen puts the comment immediately above
+# its code, which is what SA1512 asks for. Only the leading blank line is the
+# disagreement.
+dotnet_diagnostic.SA1515.severity = none   # SingleLineCommentMustBePrecededByBlankLine
+dotnet_diagnostic.SA1516.severity = none   # ElementsMustBeSeparatedByBlankLine
+dotnet_diagnostic.SA1513.severity = none   # ClosingBraceMustBeFollowedByBlankLine
+
+# ---- Empty string literal --------------------------------------------------
+# [Source] MyGps.cs uses "" throughout rather than string.Empty.
+dotnet_diagnostic.SA1122.severity = none   # UseStringEmptyForEmptyStrings
+
+# ---- Multiple statements on one line ---------------------------------------
+# [Source] MyGps.cs - `sb.Append(Name); sb.Append(":");` and
+#   `thread.Start(); thread.Join();`
+dotnet_diagnostic.SA1107.severity = none   # CodeMustNotContainMultipleStatementsOnOneLine
+
+# ============================================================================
+# Deliberately LEFT ON - no Keen precedent was found, so the rule wins.
+#
+# Checked and not evidenced either way: SA1407 (arithmetic precedence
+# parentheses), SA1117 (parameter layout), SA1201/SA1202/SA1203/SA1214
+# (member ordering), SA1208 (using ordering), SA1500/SA1501/SA1502/SA1519.
+# Fix these as the code they sit on is touched. If one of them turns out to
+# fight a real Keen convention, bring the citation and move it up.
+#
+# Also on, and wanted: CA1305 (IFormatProvider - a genuine bug class in SE,
+# where a comma-decimal locale silently corrupts a formatted number), CA1852
+# (sealable types), CA2201, CA1816.
+# ============================================================================
+
+# ---- C# 6 ceiling ----------------------------------------------------------
+# Breakage, not taste. The game's bundled Roslyn compiles mod scripts as C# 6,
+# so a rule that nudges toward newer syntax produces code that will not build.
+# EnforceCodeStyleInBuild is also off in the analysis projects; this is the
+# second line of defence, and both are load-bearing.
+csharp_style_pattern_matching_over_is_with_cast_check = false
+csharp_style_pattern_matching_over_as_with_null_check = false
+csharp_style_prefer_switch_expression = false
+csharp_style_prefer_pattern_matching = false
+csharp_style_prefer_local_over_anonymous_function = false
+csharp_style_deconstructed_variable_declaration = false
+csharp_prefer_simple_using_statement = false
+csharp_style_namespace_declarations = block_scoped
+
+# ---- Convention, unchanged from the original config ------------------------
+# Matches existing convention: usings placed outside the namespace block.
+dotnet_diagnostic.SA1200.severity = none   # UsingDirectivesMustBePlacedCorrectly
+dotnet_diagnostic.SA1101.severity = none   # PrefixLocalCallsWithThis (commonly disabled)
+
+# ============================================================================
+# Harness report files are test scaffolding, not shipped code. They are not
+# analysed today (no analyzer package on that project) - this section exists so
+# that if one is ever added, the scaffolding does not start dictating style to
+# the model code it prints.
+# ============================================================================
+[tools/harness/*.cs]
+dotnet_diagnostic.CA1305.severity = suggestion
+
+# ============================================================================
+# Vendored code: Rich HUD Framework client 1.3.0.0 (MIT, Zachary Hembree),
+# copied unchanged so it can be updated by copying again. Not ours to restyle,
+# so it is marked generated, which the style and quality analyzers skip. The mod
+# API whitelist (MDK01) still checks it, as the game does.
+# ============================================================================

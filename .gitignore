@@ -1,0 +1,14 @@
+tools/mdk2/bin/
+tools/mdk2/obj/
+tools/mdk2/mdk.local.ini
+tools/harness/bin/
+tools/harness/obj/
+tools/scenarios/bin/
+tools/scenarios/obj/
+*.user
+Thumbs.db
+desktop.ini
+.vs/
+*.log
+CLAUDE.local.md
+.claude/settings.local.json

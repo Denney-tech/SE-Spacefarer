@@ -1,0 +1,34 @@
+# Spacefarer: working instructions
+
+A Space Engineers 1 ModAPI mod plus optional plugins (`Plugin/`: Pulsar client, Magnetar server) for RPG-style
+character progression and modular gear. Started 2026-12-10 as a separate mod from Hired Hands
+(`~/Projects/SE-Mercenaries`), which will use its API for crew gear later.
+Research: .claude/docs/research.md (engine levers, Workshop prior art, the modular-gear findings and decisions).
+
+## Layout
+- `Data/Scripts/Spacefarer/Core/`: pure C# with **no game types** (rules, codecs, settings). The harness and both
+  plugins compile these files unchanged, so keep them C# 6 and free of `Sandbox`/`VRage` references.
+- `Data/Scripts/Spacefarer/Game/`: everything that touches the game.
+- `Plugin/`: CometWorks server-plugin-template layout (`ClientPlugin`, `ServerPlugin`, `Shared`); read
+  `Plugin/README.md`. Its descriptors list `Data/Scripts/Spacefarer/Core` as a source directory.
+
+## Gates: run before handing over a change
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\preflight\Compile-ModScripts.ps1   # compile vs Bin64
+dotnet build tools\mdk2\Spacefarer.Mdk.csproj -c Release --no-incremental                        # whitelist + lint
+dotnet run -c Release --project tools\harness\Spacefarer.Harness.csproj                          # exit = failed checks
+dotnet build Plugin\SpacefarerPlugin.sln -c Release                                              # when Plugin/ or Core changes
+```
+CA1016 (assembly version) on the MDK2 project is expected.
+
+## Rules
+- **The mod must work without the plugins** (user, 2026-12-10): it uses only the levers a mod has, still tracks every
+  stat and upgrade, and labels the ones that need a plugin.
+- **Multiplayer first:** anything the game predicts on the controlling client (movement, jetpack) changes on that
+  client too, through the synced buff levels or the client plugin, never on the server alone.
+- C# 6 only in `Data/Scripts` (the game's compiler); `#pragma warning` is banned by the whitelist.
+- Indent with tabs (`.editorconfig`); Keen's lint wins, fix warnings only on touched code.
+- Runtime checks only through SE Offline-Server scenarios (`~/Projects/SE-Offline-Server`); the user does all
+  in-game testing. Pattern: Hired Hands' `tools/scenarios`.
+- Never copy code from Workshop mods (Suit Up!, Custom Suits Mod and others state no licence); learn from them only.
+- **Git:** work on a branch and open a pull request into `main`; the user merges.

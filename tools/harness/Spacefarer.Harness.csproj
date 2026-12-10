@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Offline harness for the mod's pure logic. It compiles the mod's own Data/Scripts/Spacefarer/Core sources,
+    unchanged, together with the tests in this folder. Core uses no game types, so nothing here stands in for the
+    game; game-facing code is covered by the compile and whitelist gates and SE Offline's bot-model check.
+
+    Run:  dotnet run -c Release -project tools/harness/Spacefarer.Harness.csproj   (exit code = failed checks)
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Data\Scripts\Spacefarer\Core\**\*.cs" />
+    <Compile Include="*.cs" />
+  </ItemGroup>
+</Project>
