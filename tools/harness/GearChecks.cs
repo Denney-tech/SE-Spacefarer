@@ -202,7 +202,9 @@ namespace Spacefarer.Harness
 			var errors = new List<string>();
 			var tools = GearCatalog.Build(xml, errors);
 			Check.Equal(0, errors.Count, "test catalogue builds (" + string.Join("; ", errors) + ")");
-			Check.Near(11f, tools.Part("Rare_Mk1").Stats[GearStat.GrindSpeed], 0.0001f, "rarity 2 at 5% a step: x1.1");
+			var rarePart = tools.Part("Rare_Mk1");
+			if (Check.NotNull(rarePart, "Rare_Mk1"))
+				Check.Near(11f, rarePart.Stats[GearStat.GrindSpeed], 0.0001f, "rarity 2 at 5% a step: x1.1");
 			var kit = new Loadout();
 			Wear(kit, tools, "Weld_Mk1");
 			Wear(kit, tools, "Cap_Mk1");

@@ -86,6 +86,8 @@ namespace Spacefarer.Scenarios
 			// The levels are saved with the body (first run, 2026-12-10), but the mod sets them from the character's gear as
 			// it enters the world. Nobody wears gear yet, so the saved levels give way to level 0 and the game's values.
 			buffs = Bodies.Buffs(m_character);
+			if (!Check(buffs.Count == BuffTables.Count, "the reloaded body still carries all five buffs (" + buffs.Count + ")"))
+				yield break;
 			Check(buffs.All(p => p.Value.Level == 0), "the mod takes the reloaded body over: every level 0 (" + string.Join(", ", buffs.Select(p => p.Key + " " + p.Value.Level)) + ")");
 			Check(Math.Abs(m_character.StatComp.Health.MaxValue - 100f) < 0.01f && Math.Abs(m_character.MovementSpeedMultiplier - 1f) < 0.001f,
 				"and the game's values apply (health " + m_character.StatComp.Health.MaxValue + ", movement x" + m_character.MovementSpeedMultiplier + ")");
@@ -140,6 +142,8 @@ namespace Spacefarer.Scenarios
 			if (!Check(m_character != null, "the body reloads"))
 				yield break;
 			buffs = Bodies.Buffs(m_character);
+			if (!Check(buffs.Count == BuffTables.Count, "the reloaded body still carries all five buffs (" + buffs.Count + ")"))
+				yield break;
 			Check(buffs[BuffKind.Movement].Level == 0, "the mod takes the reloaded body over with the option off too (level " + buffs[BuffKind.Movement].Level + ")");
 			Log("after a reload with the option off: health max " + m_character.StatComp.Health.MaxValue + ", movement x" + m_character.MovementSpeedMultiplier +
 				" (the game applies nothing on load while the option is off; a level change still applies)");
