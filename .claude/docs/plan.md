@@ -59,9 +59,9 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
     are saved with the body.
   - **With the world option `EnableSurvivalBuffs` off,** a level change still applies, but a loaded or streamed-in
     body is not re-applied (`MySurvivalBuffBase.OnAddedToScene`): it shows the game's base values until the level
-    changes. Phase 2 re-applies after every spawn and load, and for joining clients, by setting each level to 0 and
-    back, or asks the user to require the option. With the option on, the game also shows its "buffs lost" notice on
-    death (cosmetic).
+    changes. **Decision (user, 2026-12-10): require the option.** Gear's buff stats work only with Survival Buffs on;
+    with it off the mod warns admins at load, and the gear screen labels those stats as having no effect. With the
+    option on, the game also shows its "buffs lost" notice on death (cosmetic).
   - **Bots:** the game's NPC models carry no buffs, so for them the buff stats need the server plugin; health works
     through `SetMaxValue`, which holds. A player-model body under an NPC identity takes buff levels like a player's,
     so a mod that builds its own bot containers (Hired Hands) can add the five buffs to them.
