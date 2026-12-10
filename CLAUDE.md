@@ -4,6 +4,7 @@ A Space Engineers 1 ModAPI mod plus optional plugins (`Plugin/`: Pulsar client, 
 character progression and modular gear. Started 2026-12-10 as a separate mod from Hired Hands
 (`~/Projects/SE-Mercenaries`), which will use its API for crew gear later.
 Research: .claude/docs/research.md (engine levers, Workshop prior art, the modular-gear findings and decisions).
+Plan: .claude/docs/plan.md (gear first; phases and the user's decisions).
 
 ## Layout
 - `Data/Scripts/Spacefarer/Core/`: pure C# with **no game types** (rules, codecs, settings). The harness and both

@@ -1,0 +1,133 @@
+# Plan: Spacefarer, modular gear first (2026-12-10)
+
+Research and the user's decisions: `.claude/docs/research.md`. This plan covers the first version (gear); experience
+and skills are a later phase. Items marked **Open** wait on the user.
+
+## Goal
+Players and NPC bots equip separate gear parts, each with a level that can be upgraded. Each part changes stats
+and looks. The game's own Steam skins are gear too. The mod works alone on the levers a mod has; the plugins add the
+rest. Other mods (Hired Hands first) give gear to their bots through an API.
+
+## Engine facts the plan rests on (details in research.md)
+- **Stat levers.** The mod can change health, movement speed, welding and grinding speed and oxygen use (Survival
+  Buff levels, synced), armour by damage type (damage handlers), carry (`MaxVolume`) and radiation (stats). The
+  server plugin can change jetpack thrust and fuel, tank sizes and suit energy (component fields). For players,
+  movement and jetpack beyond the buffs also need the client plugin, because the game predicts them on the
+  player's machine.
+- **Looks.** An asset-modifier set changes only the materials it lists: suit, helmet, gloves, boots. A mod defines
+  its own sets in data. Bots wear any set through the NPC component (no ownership check, no removal). A player's
+  sets are checked against Steam on every client, so for our own sets the mod draws them on each client itself
+  (`Render.TextureChanges`) and syncs the choice. Attached models follow bones from a mod script on each client
+  (Custom Suits Mod's pattern, through `MySkinnedEntity`).
+- **Steam skins.** 50 character sets (194 pieces; 43 full sets with Suit, Helmet, Gloves and Boots, plus 172 tool
+  skins). Each Steam item names its `asset_modifier_id`. A dedicated server can verify a player's signed Steam
+  inventory data with a plugin (`MySteamInventoryServer.CheckItemData`, as vanilla does for armour skins); a mod
+  cannot prove ownership.
+- **Survival Buffs.** The tables are data, of any length; `Level` and `ProgressionTime` are settable from a mod and
+  synced. The MaxHealth buff writes an absolute maximum.
+- **Respawn** builds a fresh character: worn gear lives in a record keyed by identity and is re-applied from the
+  `PlayerSpawned` hook.
+
+## Design
+
+### Slots and parts
+- **Slots** (user, 2026-12-10): Helmet, Suit, Gloves, Boots (texture slots), Armour and Pack (attached models; Pack
+  also carries the jetpack and carry stats), plus tool skins as gear (welder, grinder, drill, rifle) with tool
+  stats.
+- **Parts:** each part is a physical item, one subtype per level (`SF_Helmet_Mk1` to `Mk5`), so the level is plain
+  data and needs no per-item storage. A part definition (Spacefarer's own XML, read by Core) gives its slot, level,
+  stats, look (asset-modifier set or model, bone, offset) and whether each stat needs a plugin.
+- **Upgrades:** an assembler blueprint turns a part plus components into the next level.
+- **Acquiring** (user, 2026-12-10): assembler crafting in the first version. Later: station stores, loot, and a
+  gear fabricator block (an assembler that makes only gear). Parts new to the mod are free to craft or unlocked by
+  the mod's own progression later; Steam-skin parts are acquired the same way as any other part.
+
+### Stats
+- `Core/GearStats` sums the worn parts into one stat sheet; `Core/Levers` turns it into lever values: buff levels,
+  damage modifiers by type, carry volume, and the plugin-only values (jetpack, tanks, suit energy, movement).
+- Tool-skin stats apply while that tool is in hand: welding and grinding through the buff levels (the mod), drill
+  and rifle stats through the plugin.
+- Each stat carries a flag for whether it needs a plugin; the gear screen labels those "no effect without the
+  plugin" when the plugin isn't answering.
+- **Buffs:** gear replaces the game's time-alive buffs. Spacefarer overrides the five vanilla buff definitions
+  with longer tables and sets `ProgressionTime` out of reach, so the level comes only from gear. **Open (research
+  in phase 1):** overriding the vanilla definitions is the simple route but affects every character; the
+  alternative is new buff subtypes on our own containers, which can't reach players' `Default_Astronaut` without
+  overriding it.
+
+### Steam skins as gear
+- A Steam-skin part exists per piece (for example `SF_Skin_Veteran_Helmet`), acquired like any part.
+- **Bots** wear it once they have the item: the NPC component applies the set. Changing it again needs the server
+  plugin (the component can't remove a set) or a redeploy.
+- **Players** wear it only if they own the skin, proven by the game's own check (user, 2026-12-10):
+  - The player picks the skin in the game's customization screen. Every client that sees the character verifies
+    the Steam-signed data before drawing it, so the mod on each client can read the sets the game verified.
+  - The server asks the clients for a character's verified sets, preferring other players' clients over the
+    owner's. Without the plugin this is the whole check.
+  - Once verified, a skin is remembered as owned for that identity, so overrides (below) work without wearing it.
+    A remembered skin lapses after a world setting `SkinMemoryHours` (default 24, real hours) unless the game
+    verifies it again; wearing it in the customization screen renews it. This bounds how long a traded-away skin
+    keeps working. The gear screen shows when each remembered skin lapses.
+  - With the server plugin, every time the game sends a player's signed skin data (each spawn, and whenever another
+    client asks the owner to resend) the plugin checks the signature with Steam, then binds the data to the sender
+    with Steam's `CheckResultSteamID` against the sending client's Steam id. Data that fails either check is
+    rejected and its remembered skin dropped. The game itself never calls `CheckResultSteamID`, so whether it works
+    on a dedicated server is checked in phase 6; until it is, the plugin only verifies the signature, and replayed
+    data from another player stays a known gap.
+  - Limits: without the plugin, nothing ties signed data to its owner, so a modified game can replay another
+    player's data or lie about what it verified; alone on a dedicated server only the owner's client answers.
+    Crossplay data is unsigned, so there is no proof at all.
+- **Stats** (user, 2026-12-10): themed stats per set (Hazmat radiation, Frozen cold, Miner drilling, Soldier
+  armour), a set bonus for wearing a full set, and a rarity bonus.
+- **Cosmetic overrides** (user, 2026-12-10): sets with no theme to draw stats from (for example Tuxedo, Rainbow,
+  PartyTux) are looks only, and can override how any worn part looks in its slot: Veteran stats with a Tuxedo look.
+  Players need the override's skin verified as well.
+
+### Death and respawn
+- World setting `GearOnDeath`: `Drop` (worn parts go into the body's inventory) or `Keep` (they stay on the
+  identity and are re-worn at respawn). Default `Drop` (user, 2026-12-10).
+
+### Gear screen and controls
+- A Rich HUD window (Rich HUD Master as a dependency, as in Hired Hands): slots, worn parts, the stat sheet with
+  plugin labels, equip and unequip from the inventory. Chat commands as a fallback.
+
+### API for other mods
+- ModAPI messages on a published channel: give a part to a character, equip it, read a character's stat sheet.
+  Hired Hands uses it later to dress its crew.
+
+### Offline rendering (SE Offline and a Spacefarer viewer)
+- **SE Offline `dump-character DEFINITION OUT [--skins ..] [--parts ..] [--pose bind|clip:NAME@T] [--colour H,S,V]
+  [--mod ..] [--plugin ..]`:** the character mesh with bone indices and weights, the skeleton, materials with skins
+  swapped by material name, attached parts with their bone and matrix, and optional animation-clip keyframes.
+- **Viewer** in `tools/viewer/`: three.js with a skinning shader, materials drawn as SE Generator's viewer draws
+  them (written fresh here; SE Generator is not changed), a texture decoder for the game's DDS, and headless PNG
+  shots for tests (own `--user-data-dir`, cleaned up every run).
+- Order: bind pose with skins; parts on bones; clip poses; a game-computed pose through an SE Offline-Server
+  scenario only if clips differ from the game.
+- Later, viewer only: SE Generator places crew models on grids from its crew complement.
+
+## Phases
+1. **Core and data:** slots, part definitions, stat sums, levers, settings, the part XML and a generator for the
+   item, blueprint and asset-modifier SBCs (like Hired Hands' `Build-BotData.py`). Harness checks. Research
+   scenario: buff tables overridden, levels set on a player stand-in and a bot, health and speed read back.
+2. **Wearing gear (mod):** the worn record by identity, equip and unequip, levers applied on the server,
+   `PlayerSpawned` re-apply, `GearOnDeath`, the Rich HUD gear screen. Scenarios on SE Offline-Server.
+3. **Looks (mod):** our own texture sets per part, drawn on every client and synced; attached models on bones; the
+   first art from the game's own meshes and skin textures.
+4. **Offline rendering:** `dump-character` in SE Offline and the viewer, mounting the mod and plugins; render
+   checks for each part.
+5. **Steam skins as gear:** the skin parts, bots wearing them, players' ownership.
+6. **Plugins:** server (jetpack, tanks and suit energy per character; skin ownership checks bound to the sender with `CheckResultSteamID`; removing an NPC set),
+   client (movement and jetpack prediction; applying an owned skin from the gear screen). The handshake that turns
+   the labels off.
+7. **API** for other mods, then Hired Hands' crew wearing gear (in Hired Hands).
+8. **Later:** experience, skills and progression unlocks; durability; station stores, loot and the gear fabricator.
+
+## Open and notes
+- Art (user, 2026-12-10): the first parts come from the game's own meshes and skin textures, recoloured and
+  recombined; a Blender export pipeline for new art is researched alongside.
+- The decisions marked Open above.
+
+## Verification
+- Gates in CLAUDE.md for every change; SE Offline-Server scenarios for anything at runtime; render checks from
+  the viewer; the user tests in game.

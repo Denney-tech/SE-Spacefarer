@@ -186,8 +186,47 @@ without subscribing; neither states a licence, and we copy no code).
   Hired Hands crew wear its gear later: the Hired Hands side waits until the RPG mod exists.
 - **Works without its plugins** on the safe levers (buffs, armour, carry, suit classes). It still tracks every stat
   and upgrade, and labels the ones that have no effect until the plugin is enabled.
-- **Next:** set up the RPG mod and plugins, and plan them.
+- **Next:** set up the RPG mod and plugins, and plan them. Set up the same day: Spacefarer
+  (`~/Projects/SE-Spacefarer`, private repo Denney-tech/SE-Spacefarer, MIT).
+- **Plan decisions (user, 2026-12-10):**
+  - **Gear first:** slots, part items with levels, stats on the levers, a gear screen. Experience and skills come in a
+    later phase.
+  - **Death:** a world setting decides whether worn gear drops on the body or stays with the player.
+  - **Visuals:** texture sets and attached models both, from the start.
+  - **Survival Buffs:** gear replaces the game's time-alive buffs.
+  - **Steam skins are gear with RPG stats.** Bots can wear any skin once they have acquired its gear item in game,
+    like any other gear. Players must acquire the gear item too, and can wear it only if they own the skin the usual
+    way (DLC or Unknown Signals); the mod never unlocks a Steam skin. Gear new to the mod is free, or unlocked through
+    the mod's own progression.
+  - **Rendering characters offline:** render the character model as the game would, the way SE Generator renders
+    grids from SE Offline's dumps, with the Spacefarer mod and plugin mounted for end-to-end tests. It pairs later
+    with SE Generator's crew complement, which could place character models on grids (viewer only).
 
 Unchecked, for a scenario before building: buff levels on a bot body (whether progression runs for a bot's player
 id, and whether buffs apply with the world option off), `ChangeModelAndColor` on a crew bot (id, inventory, tools),
 and whether a client sees a changed `MaxVolume`.
+
+## Steam skins as gear (research, 2026-12-10)
+- **Vanilla flow:** the customization screen (`MyGuiScreenLoadInventory.UseItem`) sends Steam-signed check data
+  (`MyGameService.GetItemsCheckData`) through `MyAssetModifierComponent.TryAddAssetModifier(byte[])`; the server
+  relays it and every client verifies it (`CheckItemData`) before drawing. A dedicated server never applies skins and
+  keeps the list empty for players. The choice is saved on the player's PC (`ActiveInventory.sbl`) and re-sent at
+  every spawn; other clients ask the owner to resend (`RefreshAssetModifiers`, `SendSkinData`).
+- **Mod script:** the asset-modifier components are reachable (`Sandbox.Game.EntityComponents`), and a client can read
+  which sets the game applied to a character. `MyGameService` is not whitelisted: a mod can't query ownership or
+  produce check data, so it can't prove ownership to the server. A client's report is spoofable.
+- **Server plugin:** a dedicated server can verify the signed data (`MySteamInventoryServer.CheckItemData`), as
+  vanilla does for block armour skins (`MySessionComponentGameInventory`, which caches only Armor and Block slots).
+  Gaps: it doesn't check the blob's owner (replay), and crossplay data is unsigned.
+- **Client plugin:** can read the real inventory and produce check data, so a gear screen can apply an owned skin.
+- **Catalogue** (`Content/DataPlatform/InventoryItems.json`, `AssetModifiers.sbc`): 50 character sets, 194 pieces.
+  43 full sets (Suit, Helmet, Gloves, Boots plus Rifle, Welder, Grinder, Drill skins); Assault, PartyTux, Scavenger,
+  Tuxedo and VeteranMarkII without tools; Robot and Shark helmets only. Rarity by set: common 5, uncommon 10, unusual
+  8, rare 10, exceptional 17. DLC sets: Frozen (Frostbite), Scavenger (Scrap Race), Assault (Warfare 1), Shark
+  (Warfare 2), Robot (Automatons), Disco, Glamour, Miner, Soldier (Economy), Halloween, PartyTux, Veteran (2569770),
+  Tuxedo (base game); VeteranMarkII from an achievement; the rest from Unknown Signals drops or trading.
+- **Bots:** `MyNpcAssetModifierComponent.TryAddAssetModifier` applies any set with no check, syncs and saves; it can't
+  remove one (the list only grows).
+- **Offline rendering** (same day): SE Offline dumps no characters yet, but `MyModel` has bones, four indices and
+  weights per vertex, and animation clips. SE Generator's viewer (three.js, `generator/web/app.js` `gameMaterial`,
+  `gameShader`; `textures.py`; `shot.py`) is the pattern to reproduce. Proposal and order in plan.md.
