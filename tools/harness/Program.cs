@@ -22,6 +22,11 @@ namespace Spacefarer.Harness
 			GearChecks.LeverValues();
 			GearChecks.Settings();
 			GearChecks.Text();
+			EquipmentChecks.Rules();
+			EquipmentChecks.Commands();
+			EquipmentChecks.Messages();
+			EquipmentChecks.Records();
+			EquipmentChecks.Report();
 
 			Console.WriteLine(Check.Passes + " passed, " + Check.Failures + " failed");
 			return Check.Failures;

@@ -1,0 +1,416 @@
+using System;
+using System.Collections.Generic;
+using Sandbox.Definitions;
+using Sandbox.Game;
+using Sandbox.Game.Entities;
+using Sandbox.Game.Weapons;
+using Sandbox.ModAPI;
+using Spacefarer.Core;
+using VRage;
+using VRage.Game;
+using VRage.Game.Components;
+using VRage.Game.ModAPI;
+using VRage.ModAPI;
+using VRage.ObjectBuilders;
+using VRage.Utils;
+using InventoryItem = VRage.Game.ModAPI.Ingame.MyInventoryItem;
+
+namespace Spacefarer.Game
+{
+	/// <summary>
+	/// The server's side of wearing gear (plan, phase 2a): gives players' bodies their equipment inventory, checks it after
+	/// every change (<see cref="EquipmentRules"/>), applies the levers, keeps parts through death with
+	/// <see cref="GearDeathMode.Keep"/>, and answers the chat commands.
+	/// </summary>
+	internal sealed partial class GearServer
+	{
+		/// <summary>The kept parts in this mod's folder of the world storage.</summary>
+		public const string RecordsFile = "Worn.xml";
+
+		private const int CheckTicks = 10;
+		private const int ToolTicks = 30;
+		private const string TypePrefix = "MyObjectBuilder_";
+
+		// The damage system has no way to unregister a handler, so the handler reads the live server.
+		private static GearServer s_live;
+
+		private readonly Dictionary<long, WornBody> m_bodies = new Dictionary<long, WornBody>();
+		private readonly List<InventoryItem> m_items = new List<InventoryItem>();
+		private readonly List<EquipmentItem> m_equipment = new List<EquipmentItem>();
+		private readonly List<EquipmentReturn> m_returns = new List<EquipmentReturn>();
+		private readonly List<string> m_notes = new List<string>();
+		private readonly List<long> m_gone = new List<long>();
+		private readonly HashSet<long> m_warned = new HashSet<long>();
+		private WornRecords m_records = new WornRecords();
+		private int m_tick;
+
+		/// <summary>The world's Survival Buffs option (user, 2026-12-10: gear's buff stats require it).</summary>
+		public static bool SurvivalBuffs
+		{
+			get { return MyAPIGateway.Session.SessionSettings.EnableSurvivalBuffs; }
+		}
+
+		private static GearCatalog Catalog
+		{
+			get { return SpacefarerSession.Catalog; }
+		}
+
+		/// <summary>Reads the kept parts. Called from LoadData.</summary>
+		public void Load()
+		{
+			m_records = ReadRecords();
+		}
+
+		/// <summary>Takes over every body in the world and starts listening. Called from BeforeStart.</summary>
+		public void Start()
+		{
+			s_live = this;
+			MyAPIGateway.Session.DamageSystem.RegisterBeforeDamageHandler(0, BeforeDamage);
+			MyVisualScriptLogicProvider.PlayerSpawned += OnPlayerSpawned;
+			var characters = new HashSet<IMyEntity>();
+			MyAPIGateway.Entities.GetEntities(characters, e => e is IMyCharacter);
+			var tracked = 0;
+			foreach (var entity in characters)
+			{
+				if (Arrive((IMyCharacter)entity))
+					tracked++;
+			}
+
+			MyAPIGateway.Entities.OnEntityAdd += OnEntityAdd;
+			Log("gear: " + tracked + " player bodies of " + characters.Count + " characters, " + m_records.Count + " identities keeping parts");
+			if (!SurvivalBuffs)
+				Log("gear: WARNING the world's Survival Buffs option is off, so gear's health, movement, welding, grinding and oxygen stats don't survive a reload. Turn it on in the world's settings.");
+		}
+
+		/// <summary>Stops listening. Called from UnloadData.</summary>
+		public void Unload()
+		{
+			s_live = null;
+			if (MyAPIGateway.Entities != null)
+				MyAPIGateway.Entities.OnEntityAdd -= OnEntityAdd;
+			MyVisualScriptLogicProvider.PlayerSpawned -= OnPlayerSpawned;
+			foreach (var body in m_bodies.Values)
+				body.Character.CharacterDied -= OnDied;
+			m_bodies.Clear();
+		}
+
+		/// <summary>Writes the kept parts. Called from SaveData.</summary>
+		public void Save()
+		{
+			try
+			{
+				using (var writer = MyAPIGateway.Utilities.WriteFileInWorldStorage(RecordsFile, typeof(SpacefarerSession)))
+					writer.Write(MyAPIGateway.Utilities.SerializeToXML(m_records.ToXml()));
+			}
+			catch (Exception e)
+			{
+				Log("gear: can't write " + RecordsFile + ": " + e.Message);
+			}
+		}
+
+		/// <summary>Checks changed bodies and tools in hand. Called every tick.</summary>
+		public void Update()
+		{
+			m_tick++;
+			if (m_tick % CheckTicks != 0)
+				return;
+			var tools = m_tick % ToolTicks == 0;
+			m_gone.Clear();
+			foreach (var pair in m_bodies)
+			{
+				var body = pair.Value;
+				if (body.Character.MarkedForClose || body.Character.IsDead)
+				{
+					m_gone.Add(pair.Key);
+					continue;
+				}
+
+				m_notes.Clear();
+				if (body.Fresh)
+					Restore(body, m_notes);
+				if (body.Dirty)
+					Check(body, m_notes);
+				else if (tools && WearsTools(body.Loadout) && ToolInHand(body.Character) != body.Tool)
+					Apply(body);
+				if (m_notes.Count > 0)
+					GearChat.Send(SteamId(body), string.Join("\n", m_notes));
+			}
+
+			foreach (var id in m_gone)
+				Forget(id);
+		}
+
+		/// <summary>The identity that owns <paramref name="character"/>, or 0.</summary>
+		private static long Identity(IMyCharacter character)
+		{
+			var owner = character as IMyComponentOwner<MyIDModule>;
+			MyIDModule module;
+			return owner != null && owner.GetComponent(out module) && module != null ? module.Owner : 0;
+		}
+
+		private static GearSlot? ToolInHand(IMyCharacter character)
+		{
+			var gun = character.EquippedTool as IMyHandheldGunObject<MyDeviceBase>;
+			return gun == null || gun.PhysicalItemDefinition == null ? null : GearSlots.ToolSlotFor(gun.PhysicalItemDefinition.Id.SubtypeName);
+		}
+
+		private static bool WearsTools(Loadout loadout)
+		{
+			for (var slot = GearSlot.Welder; slot <= GearSlot.Rifle; slot++)
+			{
+				if (loadout[slot] != null)
+					return true;
+			}
+
+			return false;
+		}
+
+		private static void BeforeDamage(object target, ref MyDamageInformation info)
+		{
+			var live = s_live;
+			var character = target as IMyCharacter;
+			WornBody body;
+			if (live == null || character == null || !live.m_bodies.TryGetValue(character.EntityId, out body) || body.Levers == null)
+				return;
+			info.Amount *= body.Levers.DamageMultiplier(info.Type.String);
+		}
+
+		private static int IndexOf(IMyInventory inventory, uint itemId)
+		{
+			for (var i = 0; i < inventory.ItemCount; i++)
+			{
+				var item = inventory.GetItemAt(i);
+				if (item.HasValue && item.Value.ItemId == itemId)
+					return i;
+			}
+
+			return -1;
+		}
+
+		private static string ItemName(string typeId, string subtypeId)
+		{
+			var part = typeId == GearCatalog.PartTypeId ? Catalog.Part(subtypeId) : null;
+			if (part != null)
+				return part.Name;
+			MyPhysicalItemDefinition definition;
+			MyObjectBuilderType type;
+			if (MyObjectBuilderType.TryParse(TypePrefix + typeId, out type)
+				&& MyDefinitionManager.Static.TryGetPhysicalItemDefinition(new MyDefinitionId(type, subtypeId), out definition))
+				return definition.DisplayNameText;
+			return subtypeId;
+		}
+
+		private static string TypeName(string typeId)
+		{
+			return typeId.StartsWith(TypePrefix, StringComparison.Ordinal) ? typeId.Substring(TypePrefix.Length) : typeId;
+		}
+
+		private static ulong SteamId(WornBody body)
+		{
+			return body.IdentityId == 0 ? 0 : MyAPIGateway.Multiplayer.Players.TryGetSteamId(body.IdentityId);
+		}
+
+		private static void Log(string text)
+		{
+			MyLog.Default.WriteLineAndConsole(ModInfo.Name + ": " + text);
+		}
+
+		private static WornRecords ReadRecords()
+		{
+			try
+			{
+				if (!MyAPIGateway.Utilities.FileExistsInWorldStorage(RecordsFile, typeof(SpacefarerSession)))
+					return new WornRecords();
+				string xml;
+				using (var reader = MyAPIGateway.Utilities.ReadFileInWorldStorage(RecordsFile, typeof(SpacefarerSession)))
+					xml = reader.ReadToEnd();
+				return WornRecords.From(MyAPIGateway.Utilities.SerializeFromXML<WornRecordsXml>(xml));
+			}
+			catch (Exception e)
+			{
+				Log("gear: can't read " + RecordsFile + ", no parts kept: " + e.Message);
+				return new WornRecords();
+			}
+		}
+
+		private static void Apply(WornBody body)
+		{
+			body.Tool = ToolInHand(body.Character);
+			var raw = GearStats.Sum(Catalog, body.Loadout, body.Tool);
+			body.Levers = Levers.From(raw, SpacefarerSession.Settings, BuffTables.For(BuffKind.MaxHealth).Neutral);
+			GearBuffs.Apply(body.Character, body.Levers);
+			GearCarry.Apply(body.Character, body.Levers.CarryMultiplier);
+		}
+
+		/// <summary>Moves <paramref name="back"/> to the body's own inventory; when it doesn't fit, drops it. False if dropped.</summary>
+		private static bool Return(IMyInventory equipment, IMyInventory own, EquipmentReturn back)
+		{
+			var index = IndexOf(equipment, back.ItemId);
+			if (index < 0)
+				return true;
+			var amount = (MyFixedPoint)back.Amount;
+			if (equipment.TransferItemTo(own, index, null, true, amount, false))
+				return true;
+			equipment.RemoveItems(back.ItemId, amount, true, true);
+			return false;
+		}
+
+		private static string Note(ReturnReason reason, string name)
+		{
+			switch (reason)
+			{
+				case ReturnReason.NotGear:
+					return name + " isn't gear: back in your inventory";
+				case ReturnReason.ExtraCopy:
+					return "You wear one " + name + ": the rest went back to your inventory";
+				default:
+					return "Took off " + name;
+			}
+		}
+
+		/// <summary>
+		/// Gives a player's body its equipment inventory at once, before the server streams the body to clients, and
+		/// tracks it; other bodies get level 0 buffs (phase 1's takeover). True when the body is tracked.
+		/// </summary>
+		private bool Arrive(IMyCharacter character)
+		{
+			if (Track(character) != null)
+				return true;
+			GearBuffs.Apply(character, Levers.From(new StatSheet(), SpacefarerSession.Settings, BuffTables.For(BuffKind.MaxHealth).Neutral));
+			return false;
+		}
+
+		private WornBody Track(IMyCharacter character)
+		{
+			WornBody body;
+			if (m_bodies.TryGetValue(character.EntityId, out body))
+			{
+				if (body.Character == character)
+					return body;
+
+				// A body built again from its save (a reload, a model change) keeps the entity id.
+				Forget(character.EntityId);
+			}
+
+			var equipment = EquipmentInventory.Wanted(character) ? EquipmentInventory.Ensure(character) : null;
+			if (equipment == null)
+				return null;
+			var tracked = new WornBody(character);
+			equipment.ContentsChanged += inventory => tracked.Dirty = true;
+			character.CharacterDied += OnDied;
+			m_bodies[character.EntityId] = tracked;
+
+			// Levels at once, as phase 1's takeover did; what doesn't belong moves out at the next check.
+			Read(tracked);
+			tracked.Loadout = EquipmentRules.Reconcile(Catalog, m_equipment, null, m_returns);
+			Apply(tracked);
+			return tracked;
+		}
+
+		private void Forget(long entityId)
+		{
+			WornBody body;
+			if (!m_bodies.TryGetValue(entityId, out body))
+				return;
+			body.Character.CharacterDied -= OnDied;
+			m_bodies.Remove(entityId);
+		}
+
+		/// <summary>Puts the parts the identity kept from its last body into this one's equipment inventory.</summary>
+		private void Restore(WornBody body, List<string> notes)
+		{
+			body.Fresh = false;
+			body.IdentityId = Identity(body.Character);
+			var equipment = EquipmentInventory.Get(body.Character);
+			if (body.IdentityId == 0 || equipment == null || !m_records.Has(body.IdentityId))
+				return;
+			var parts = m_records.Take(body.IdentityId);
+			foreach (var id in parts)
+				equipment.AddItems((MyFixedPoint)1, new MyObjectBuilder_PhysicalObject { SubtypeName = id });
+			body.Dirty = true;
+			notes.Add("Wearing the " + parts.Count + " parts you kept.");
+		}
+
+		/// <summary>Reads the equipment inventory's stacks into <see cref="m_equipment"/> and empties <see cref="m_returns"/>.</summary>
+		private void Read(WornBody body)
+		{
+			m_items.Clear();
+			m_equipment.Clear();
+			m_returns.Clear();
+			var equipment = EquipmentInventory.Get(body.Character);
+			if (equipment == null)
+				return;
+			equipment.GetItems(m_items);
+			foreach (var item in m_items)
+				m_equipment.Add(new EquipmentItem(item.ItemId, TypeName(item.Type.TypeId), item.Type.SubtypeId, (float)item.Amount));
+		}
+
+		/// <summary>Applies the rules to the equipment inventory, moves the rest back, and applies the levers.</summary>
+		private void Check(WornBody body, List<string> notes)
+		{
+			body.Dirty = false;
+			var equipment = EquipmentInventory.Get(body.Character);
+			var own = body.Character.GetInventory(0);
+			if (equipment == null || own == null)
+				return;
+			Read(body);
+			var kept = EquipmentRules.Reconcile(Catalog, m_equipment, body.Loadout, m_returns);
+			foreach (var back in m_returns)
+			{
+				var item = m_equipment.Find(i => i.ItemId == back.ItemId);
+				var name = ItemName(item.TypeId, item.SubtypeId);
+				notes.Add(Return(equipment, own, back) ? Note(back.Reason, name) : name + ": no room in your inventory, dropped beside you");
+			}
+
+			body.Loadout = kept;
+			Apply(body);
+		}
+
+		/// <summary>With <see cref="GearDeathMode.Keep"/>, takes the worn parts out before the game turns them into a bag.</summary>
+		private void OnDied(IMyCharacter character)
+		{
+			WornBody body;
+			m_bodies.TryGetValue(character.EntityId, out body);
+			Forget(character.EntityId);
+			var equipment = EquipmentInventory.Get(character);
+			if (SpacefarerSession.Settings.GearOnDeath != GearDeathMode.Keep || equipment == null)
+				return;
+			var identity = body != null && body.IdentityId != 0 ? body.IdentityId : Identity(character);
+			if (identity == 0)
+				return;
+			var kept = new List<string>();
+			for (var i = equipment.ItemCount - 1; i >= 0; i--)
+			{
+				var item = equipment.GetItemAt(i);
+				if (!item.HasValue || TypeName(item.Value.Type.TypeId) != GearCatalog.PartTypeId || Catalog.Part(item.Value.Type.SubtypeId) == null)
+					continue;
+				for (var n = item.Value.Amount.ToIntSafe(); n > 0; n--)
+					kept.Add(item.Value.Type.SubtypeId);
+				equipment.RemoveItemsAt(i);
+			}
+
+			m_records.Add(identity, kept);
+			if (kept.Count > 0)
+				Log("gear: identity " + identity + " keeps " + kept.Count + " parts through death");
+		}
+
+		private void OnEntityAdd(IMyEntity entity)
+		{
+			var character = entity as IMyCharacter;
+			if (character != null)
+				Arrive(character);
+		}
+
+		/// <summary>Tells an admin once a session when the Survival Buffs option is off (user, 2026-12-10).</summary>
+		private void OnPlayerSpawned(long identityId)
+		{
+			if (SurvivalBuffs || m_warned.Contains(identityId))
+				return;
+			var steamId = MyAPIGateway.Multiplayer.Players.TryGetSteamId(identityId);
+			if (steamId == 0 || MyAPIGateway.Session.GetUserPromoteLevel(steamId) < MyPromoteLevel.Admin)
+				return;
+			m_warned.Add(identityId);
+			GearChat.Send(steamId, "Admin: the world's Survival Buffs option is off, so gear's health, movement, welding, grinding and oxygen stats don't survive a reload. Turn it on in the world's settings.");
+		}
+	}
+}

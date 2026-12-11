@@ -281,7 +281,7 @@ namespace Spacefarer.Harness
 			return Check.NotNull(part, id) ? loadout.Equip(part) : null;
 		}
 
-		private static GearCatalog Shipped()
+		internal static GearCatalog Shipped()
 		{
 			var errors = new List<string>();
 			return GearCatalog.Build(ReadCatalog(), errors);

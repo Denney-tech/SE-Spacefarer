@@ -10,11 +10,10 @@ using VRage.Utils;
 namespace Spacefarer.Game
 {
 	/// <summary>
-	/// The mod's entry point. Phase 1: loads the gear catalogue on every machine and the world settings on the server,
-	/// and logs what it found. On the server it sets every character's buffs from its gear: nobody wears gear until
-	/// phase 2, so that is level 0, which also takes over levels earned under the game's own tables.
+	/// The mod's entry point. Loads the gear catalogue on every machine and the world settings on the server, then runs
+	/// the server's and the client's sides of wearing gear (<see cref="GearServer"/>, <see cref="GearClient"/>).
 	/// </summary>
-	[MySessionComponentDescriptor(MyUpdateOrder.NoUpdate)]
+	[MySessionComponentDescriptor(MyUpdateOrder.AfterSimulation)]
 	public class SpacefarerSession : MySessionComponentBase
 	{
 		/// <summary>The catalogue's path inside the mod.</summary>
@@ -23,35 +22,62 @@ namespace Spacefarer.Game
 		/// <summary>The settings file in this mod's folder of the world storage.</summary>
 		public const string SettingsFile = "Settings.xml";
 
+		private GearServer m_server;
+		private GearClient m_client;
+
 		/// <summary>The checked gear catalogue, or an empty one if it couldn't be read.</summary>
 		public static GearCatalog Catalog { get; private set; }
 
-		/// <summary>The world settings (the server's; defaults on clients until phase 2 sends them).</summary>
+		/// <summary>The world settings (the server's; defaults on clients, which use none that differ).</summary>
 		public static SpacefarerSettings Settings { get; private set; }
 
 		public override void LoadData()
 		{
 			Catalog = LoadCatalog();
 			Settings = MyAPIGateway.Multiplayer.IsServer ? LoadSettings() : new SpacefarerSettings();
+			if (MyAPIGateway.Multiplayer.IsServer)
+			{
+				m_server = new GearServer();
+				m_server.Load();
+			}
+
+			if (!MyAPIGateway.Utilities.IsDedicated)
+				m_client = new GearClient(m_server);
+			MyAPIGateway.Multiplayer.RegisterSecureMessageHandler(GearMessages.Channel, OnMessage);
 			Log("loaded (protocol " + ModInfo.ProtocolVersion + ", server " + MyAPIGateway.Multiplayer.IsServer + ")");
 		}
 
 		public override void BeforeStart()
 		{
-			if (!MyAPIGateway.Multiplayer.IsServer)
-				return;
-			var characters = new HashSet<IMyEntity>();
-			MyAPIGateway.Entities.GetEntities(characters, e => e is IMyCharacter);
-			foreach (var character in characters)
-				ApplyGear((IMyCharacter)character);
-			MyAPIGateway.Entities.OnEntityAdd += OnEntityAdd;
-			Log("buffs: took over " + characters.Count + " characters");
+			if (m_server != null)
+				m_server.Start();
+			if (m_client != null)
+				m_client.Start();
+		}
+
+		public override void UpdateAfterSimulation()
+		{
+			if (m_server != null)
+				m_server.Update();
+			if (m_client != null)
+				m_client.Update();
+		}
+
+		public override void SaveData()
+		{
+			if (m_server != null)
+				m_server.Save();
 		}
 
 		protected override void UnloadData()
 		{
-			if (MyAPIGateway.Entities != null)
-				MyAPIGateway.Entities.OnEntityAdd -= OnEntityAdd;
+			MyAPIGateway.Multiplayer.UnregisterSecureMessageHandler(GearMessages.Channel, OnMessage);
+			if (m_client != null)
+				m_client.Unload();
+			if (m_server != null)
+				m_server.Unload();
+			m_client = null;
+			m_server = null;
 			Catalog = null;
 			Settings = null;
 		}
@@ -98,22 +124,26 @@ namespace Spacefarer.Game
 			return settings;
 		}
 
-		/// <summary>The lever values for what <paramref name="character"/> wears. Phase 1: nothing.</summary>
-		private static void ApplyGear(IMyCharacter character)
-		{
-			GearBuffs.Apply(character, Levers.From(new StatSheet(), Settings ?? new SpacefarerSettings(), 100f));
-		}
-
-		private static void OnEntityAdd(IMyEntity entity)
-		{
-			var character = entity as IMyCharacter;
-			if (character != null)
-				ApplyGear(character);
-		}
-
 		private static void Log(string text)
 		{
 			MyLog.Default.WriteLineAndConsole(ModInfo.Name + ": " + text);
+		}
+
+		/// <summary>A command from a player (on the server) or a reply to this machine's player (on a client).</summary>
+		private void OnMessage(ushort channel, byte[] data, ulong sender, bool fromServer)
+		{
+			if (MyAPIGateway.Multiplayer.IsServer)
+			{
+				if (m_server == null || sender == 0)
+					return;
+				string error;
+				var command = GearMessages.ReadRequest(data, out error);
+				GearChat.Send(sender, command == null ? error : m_server.Handle(sender, command));
+			}
+			else if (fromServer && m_client != null)
+			{
+				GearClient.Receive(data);
+			}
 		}
 
 		private GearCatalog LoadCatalog()

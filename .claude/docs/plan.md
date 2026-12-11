@@ -25,8 +25,8 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
   cannot prove ownership.
 - **Survival Buffs.** The tables are data, of any length; `Level` and `ProgressionTime` are settable from a mod and
   synced. The MaxHealth buff writes an absolute maximum.
-- **Respawn** builds a fresh character: worn gear lives in a record keyed by identity and is re-applied from the
-  `PlayerSpawned` hook.
+- **Respawn** builds a fresh character: worn gear lives in the body's equipment inventory (below), and with
+  `GearOnDeath` Keep in a record by identity until the next body appears.
 
 ## Design
 
@@ -96,9 +96,28 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
   PartyTux) are looks only, and can override how any worn part looks in its slot: Veteran stats with a Tuxedo look.
   Players need the override's skin verified as well.
 
+### Equipment inventory (user, 2026-12-10)
+- Worn gear lives in a dedicated **equipment inventory** on the body, next to its own; taking a part off puts it back
+  in the body's own inventory. Players see both in the game's inventory screen and drag parts in to wear them.
+- **Engine facts** (decompiled 1.211; `EquipmentInventoryResearch` scenario, 2026-12-10):
+  - The mod builds it with the game's component factory (`MyComponentFactory`, from `MyObjectBuilder_InventoryAggregate`
+    and `MyObjectBuilder_Inventory`; the inventory classes themselves aren't whitelisted). Adding the aggregate wraps
+    the body's inventory, which stays inventory 0, so pickups, building and other mods' `GetInventory()` are unchanged.
+  - The server makes a replicable for the new inventory; a client binds it by owner and index, so every client adds
+    the same inventory to its copy of the body (multiplayer: the user checks in game).
+  - Saved and reloaded with the body; a model change (the wardrobe) keeps it. Its id isn't kept, so it is known by
+    index 1. Volume and item count are scaled by the world's inventory multiplier. Worn parts add no body mass.
+  - The inventory can't filter items: the server moves anything that isn't a part, extra copies and the part a new
+    one replaced back into the body's inventory.
+  - **Death:** the game's `CharacterDied` event runs before it spawns its bags; with the aggregate, each non-empty
+    inventory becomes its own bag at once (vanilla spawns one bag at death too).
+
 ### Death and respawn
 - World setting `GearOnDeath`: `Drop` (worn parts go into the body's inventory) or `Keep` (they stay on the
   identity and are re-worn at respawn). Default `Drop` (user, 2026-12-10).
+- **Drop:** the equipment inventory becomes its own bag beside the body's. **Keep:** on `CharacterDied` the server
+  takes the parts out into a record by identity (world storage), and puts them into the next body's equipment
+  inventory when it appears.
 
 ### Gear screen and controls
 - A Rich HUD window (Rich HUD Master as a dependency, as in Hired Hands): slots, worn parts, the stat sheet with
@@ -123,8 +142,19 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
 1. **Core and data** (done 2026-12-10): slots, part definitions, stat sums, levers, settings, `Data/Spacefarer/Gear.xml`
    and `tools/gen` (C#, compiling Core) for the buff, item and blueprint SBCs. Harness checks, and the research
    scenarios above. The asset-modifier SBCs move to phase 3, with the looks they describe.
-2. **Wearing gear (mod):** the worn record by identity, equip and unequip, levers applied on the server,
-   `PlayerSpawned` re-apply, `GearOnDeath`, the Rich HUD gear screen. Scenarios on SE Offline-Server.
+2. **Wearing gear (mod),** two pull requests (user, 2026-12-10):
+   - **2a:** the equipment inventory on players' bodies (server and clients), the server's rules for it, levers
+     (buffs, armour through a damage handler, carry on every machine), tool stats while the tool is in hand,
+     `GearOnDeath`, chat commands (`/sf gear`, `/sf wear`, `/sf remove`), the admin warning when Survival Buffs is off.
+     Scenarios on SE Offline-Server.
+   - **2a findings** (SE Offline-Server, 2026-12-10, `tools/scenarios/WearingScenarios.cs`): a player's body gets
+     the inventory and an NPC's doesn't; levels and carry follow what is worn; swaps, non-gear and extra copies go
+     back; armour scales damage by type exactly as Core computes; Drop leaves a gear bag, Keep re-dresses the next
+     body. A body rebuilt from its save keeps its entity id, so the mod replaces the closed one it tracked.
+   - **Untested until the user plays it:** multiplayer (a client binding the server's equipment inventory, dragging in
+     the inventory screen, carry shown on the client), tool stats in hand (no tool parts exist yet), chat commands
+     through a real player.
+   - **2b:** the Rich HUD gear screen on the same server requests.
 3. **Looks (mod):** our own texture sets per part (asset-modifier SBCs from `tools/gen`), drawn on every client and synced; attached models on bones; the
    first art from the game's own meshes and skin textures.
 4. **Offline rendering:** `dump-character` in SE Offline and the viewer, mounting the mod and plugins; render

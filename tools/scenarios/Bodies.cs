@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Xml.Serialization;
+using Sandbox.Game;
 using Sandbox.Game.Entities;
 using Sandbox.Game.Entities.Character;
 using Sandbox.Game.World;
 using Sandbox.ModAPI;
 using Spacefarer.Core;
 using VRage.Game;
+using VRage.ObjectBuilders;
 using VRageMath;
 
 namespace Spacefarer.Scenarios
@@ -28,6 +30,44 @@ namespace Spacefarer.Scenarios
 				findNearPos: false, identityId: identity.IdentityId, addDefaultItems: false);
 			identity.ChangeCharacter(character);
 			return character;
+		}
+
+		/// <summary>A new body for an existing identity, as a respawn makes.</summary>
+		public static MyCharacter NewBody(MyIdentity identity, Vector3D at)
+		{
+			var character = MyCharacter.CreateCharacter(MatrixD.CreateWorld(at), Vector3.Zero, identity.DisplayName, "Default_Astronaut", null, null,
+				findNearPos: false, identityId: identity.IdentityId, addDefaultItems: false);
+			identity.ChangeCharacter(character);
+			return character;
+		}
+
+		/// <summary>Puts <paramref name="amount"/> of an item into an inventory: a gear part by its id, or a component.</summary>
+		public static void Give(MyInventory inventory, string subtype, int amount, bool component = false)
+		{
+			var id = component ? new MyDefinitionId(typeof(MyObjectBuilder_Component), subtype) : new MyDefinitionId(typeof(MyObjectBuilder_PhysicalObject), subtype);
+			inventory.AddItems(amount, MyObjectBuilderSerializer.CreateNewObject(id));
+		}
+
+		/// <summary>Moves <paramref name="amount"/> of the first stack of <paramref name="subtype"/> through the ModAPI, as a
+		/// drag in the inventory screen does. False when there was none or it didn't move.</summary>
+		public static bool Move(MyInventory from, MyInventory to, string subtype, int amount = 1)
+		{
+			var items = from.GetItems();
+			var index = items.FindIndex(i => i.Content.SubtypeName == subtype);
+			return index >= 0 && ((VRage.Game.ModAPI.IMyInventory)from).TransferItemTo((VRage.Game.ModAPI.IMyInventory)to, index, null, true, amount, false);
+		}
+
+		/// <summary>How many of <paramref name="subtype"/> an inventory holds, of any type.</summary>
+		public static int Count(MyInventory inventory, string subtype)
+		{
+			var total = 0;
+			foreach (var item in inventory.GetItems())
+			{
+				if (item.Content.SubtypeName == subtype)
+					total += item.Amount.ToIntSafe();
+			}
+
+			return total;
 		}
 
 		/// <summary>The character's Survival Buffs by kind, told apart by their name ids.</summary>
