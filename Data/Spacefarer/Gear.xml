@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Spacefarer's gear catalogue (format: Data/Scripts/Spacefarer/Core/GearCatalogXml.cs). The mod reads it at load,
+  and tools/gen writes the items and blueprints from it: after editing, run the generator (CLAUDE.md, "Gates").
+  A stat at level L is Base + PerLevel * L; an upgrade to level N takes Amount + PerLevel * (N - 2).
+  First version (2026-12-10): one starter line per slot, with the game's own icons until phase 3 brings our art.
+-->
+<GearCatalog>
+  <RarityStepPercent>5</RarityStepPercent>
+  <BasicAssemblerMaxLevel>2</BasicAssemblerMaxLevel>
+  <Sets>
+    <Set Id="Field" Name="Field kit">
+      <Bonus Pieces="2"><Stat Name="Health" Base="10" /></Bonus>
+      <Bonus Pieces="4"><Stat Name="Health" Base="15" /><Stat Name="OxygenUse" Base="-5" /></Bonus>
+      <Bonus Pieces="6"><Stat Name="Health" Base="25" /><Stat Name="OxygenUse" Base="-5" /><Stat Name="ArmourKinetic" Base="5" /></Bonus>
+    </Set>
+  </Sets>
+  <Lines>
+    <Line Id="SF_FieldHelmet" Name="Field Helmet" Slot="Helmet" Levels="5" Set="Field" Mass="3" Volume="10"
+          Icon="Textures\GUI\Icons\Skins\Astronaut\NextGen\NextGen_helmet.png" Model="Models\Components\ContractPackage.mwm">
+      <Stat Name="OxygenUse" PerLevel="-3" />
+      <Stat Name="ArmourImpact" PerLevel="2" />
+      <Stat Name="ArmourRadiation" PerLevel="4" />
+      <Craft Item="Component/SteelPlate" Amount="2" />
+      <Craft Item="Component/InteriorPlate" Amount="4" />
+      <Craft Item="Component/BulletproofGlass" Amount="2" />
+      <Upgrade Item="Component/BulletproofGlass" Amount="2" PerLevel="1" />
+      <Upgrade Item="Ingot/Silver" Amount="2" PerLevel="2" />
+    </Line>
+    <Line Id="SF_FieldSuit" Name="Field Suit" Slot="Suit" Levels="5" Set="Field" Mass="8" Volume="20"
+          Icon="Textures\GUI\Icons\Skins\Astronaut\NextGen\NextGen_suit.png" Model="Models\Components\ContractPackage.mwm">
+      <Stat Name="Health" PerLevel="10" />
+      <Stat Name="ArmourThermal" PerLevel="4" />
+      <Stat Name="SuitEnergy" PerLevel="10" />
+      <Craft Item="Component/InteriorPlate" Amount="8" />
+      <Craft Item="Component/Construction" Amount="6" />
+      <Craft Item="Component/PowerCell" Amount="1" />
+      <Upgrade Item="Component/InteriorPlate" Amount="4" PerLevel="2" />
+      <Upgrade Item="Ingot/Nickel" Amount="5" PerLevel="5" />
+    </Line>
+    <Line Id="SF_WorkGloves" Name="Work Gloves" Slot="Gloves" Levels="5" Set="Field" Mass="1" Volume="4"
+          Icon="Textures\GUI\Icons\Skins\Astronaut\NextGen\NextGen_gloves.png" Model="Models\Components\ContractPackage.mwm">
+      <Stat Name="WeldSpeed" PerLevel="8" />
+      <Stat Name="GrindSpeed" PerLevel="8" />
+      <Craft Item="Component/InteriorPlate" Amount="2" />
+      <Craft Item="Component/Motor" Amount="1" />
+      <Upgrade Item="Component/Motor" Amount="1" PerLevel="1" />
+      <Upgrade Item="Ingot/Cobalt" Amount="2" PerLevel="2" />
+    </Line>
+    <Line Id="SF_FieldBoots" Name="Field Boots" Slot="Boots" Levels="5" Set="Field" Mass="2" Volume="6"
+          Icon="Textures\GUI\Icons\Skins\Astronaut\NextGen\Nextgen_shoes.png" Model="Models\Components\ContractPackage.mwm">
+      <Stat Name="MoveSpeed" PerLevel="2" />
+      <Stat Name="ArmourImpact" PerLevel="4" />
+      <Craft Item="Component/InteriorPlate" Amount="2" />
+      <Craft Item="Component/SteelPlate" Amount="2" />
+      <Upgrade Item="Component/SteelPlate" Amount="2" PerLevel="1" />
+      <Upgrade Item="Ingot/Cobalt" Amount="2" PerLevel="2" />
+    </Line>
+    <Line Id="SF_PlateCarrier" Name="Plate Carrier" Slot="Armour" Levels="5" Set="Field" Mass="12" Volume="20"
+          Icon="Textures\GUI\Icons\Skins\Astronaut\Assault\Assault_suit.png" Model="Models\Components\ContractPackage.mwm">
+      <Stat Name="ArmourKinetic" PerLevel="6" />
+      <Stat Name="ArmourExplosive" PerLevel="5" />
+      <Stat Name="Health" PerLevel="5" />
+      <Stat Name="MoveSpeed" PerLevel="-1" />
+      <Craft Item="Component/SteelPlate" Amount="10" />
+      <Craft Item="Component/MetalGrid" Amount="2" />
+      <Upgrade Item="Component/MetalGrid" Amount="2" PerLevel="1" />
+      <Upgrade Item="Ingot/Platinum" Amount="1" PerLevel="1" />
+    </Line>
+    <Line Id="SF_CargoPack" Name="Cargo Pack" Slot="Pack" Levels="5" Set="Field" Mass="6" Volume="20"
+          Icon="Textures\GUI\Icons\AstronautBackpack.dds" Model="Models\Components\ContractPackage.mwm">
+      <Stat Name="Carry" PerLevel="10" />
+      <Stat Name="OxygenTank" PerLevel="10" />
+      <Stat Name="HydrogenTank" PerLevel="10" />
+      <Stat Name="JetpackThrust" PerLevel="4" />
+      <Stat Name="JetpackFuelUse" PerLevel="-3" />
+      <Craft Item="Component/InteriorPlate" Amount="4" />
+      <Craft Item="Component/SmallTube" Amount="4" />
+      <Craft Item="Component/Thrust" Amount="1" />
+      <Upgrade Item="Component/Thrust" Amount="1" PerLevel="1" />
+      <Upgrade Item="Ingot/Gold" Amount="1" PerLevel="1" />
+    </Line>
+  </Lines>
+</GearCatalog>

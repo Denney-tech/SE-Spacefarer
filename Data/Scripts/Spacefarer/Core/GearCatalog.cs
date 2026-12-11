@@ -1,0 +1,370 @@
+using System;
+using System.Collections.Generic;
+
+namespace Spacefarer.Core
+{
+	/// <summary>
+	/// The checked catalogue: every part by id and every set. Built from <see cref="GearCatalogXml"/>; anything wrong
+	/// is reported and left out, so one bad line can't take the rest down.
+	/// </summary>
+	public sealed class GearCatalog
+	{
+		public const int MaxLevels = 10;
+		public const int MaxRarity = 4;
+
+		/// <summary>The part type id every gear item uses.</summary>
+		public const string PartTypeId = "PhysicalObject";
+
+		private readonly Dictionary<string, GearPart> m_parts = new Dictionary<string, GearPart>();
+		private readonly Dictionary<string, GearSet> m_sets = new Dictionary<string, GearSet>();
+		private readonly List<GearPart> m_ordered = new List<GearPart>();
+
+		/// <summary>Every part, in catalogue order (lines as written, levels rising).</summary>
+		public IReadOnlyList<GearPart> Parts
+		{
+			get { return m_ordered; }
+		}
+
+		public ICollection<GearSet> Sets
+		{
+			get { return m_sets.Values; }
+		}
+
+		/// <summary>See <see cref="GearCatalogXml.BasicAssemblerMaxLevel"/>.</summary>
+		public int BasicAssemblerMaxLevel { get; private set; }
+
+		/// <summary>Checks <paramref name="xml"/> and expands it. Each problem is added to <paramref name="errors"/>.</summary>
+		public static GearCatalog Build(GearCatalogXml xml, List<string> errors)
+		{
+			var catalog = new GearCatalog();
+			if (xml == null)
+			{
+				errors.Add("no catalogue");
+				return catalog;
+			}
+
+			var rarityStep = xml.RarityStepPercent;
+			// Written so NaN fails too.
+			if (!(rarityStep >= 0f && rarityStep <= 100f))
+			{
+				errors.Add("RarityStepPercent " + rarityStep + " is outside 0 to 100; using 5");
+				rarityStep = 5f;
+			}
+
+			catalog.BasicAssemblerMaxLevel = xml.BasicAssemblerMaxLevel;
+			if (xml.BasicAssemblerMaxLevel < 0 || xml.BasicAssemblerMaxLevel > MaxLevels)
+			{
+				errors.Add("BasicAssemblerMaxLevel " + xml.BasicAssemblerMaxLevel + " is outside 0 to " + MaxLevels + "; using 2");
+				catalog.BasicAssemblerMaxLevel = 2;
+			}
+
+			foreach (var set in xml.Sets ?? new List<GearSetXml>())
+			{
+				if (set == null)
+					errors.Add("an empty Set entry is skipped");
+				else
+					catalog.AddSet(set, errors);
+			}
+
+			foreach (var line in xml.Lines ?? new List<GearLineXml>())
+			{
+				if (line == null)
+					errors.Add("an empty Line entry is skipped");
+				else
+					catalog.AddLine(line, rarityStep, errors);
+			}
+
+			return catalog;
+		}
+
+		/// <summary>The item subtype of <paramref name="lineId"/> at <paramref name="level"/>.</summary>
+		public static string PartId(string lineId, int level)
+		{
+			return lineId + "_Mk" + level;
+		}
+
+		/// <summary>The part with item subtype <paramref name="id"/>, or null.</summary>
+		public GearPart Part(string id)
+		{
+			GearPart part;
+			return id != null && m_parts.TryGetValue(id, out part) ? part : null;
+		}
+
+		/// <summary>The set with <paramref name="id"/>, or null.</summary>
+		public GearSet Set(string id)
+		{
+			GearSet set;
+			return !string.IsNullOrEmpty(id) && m_sets.TryGetValue(id, out set) ? set : null;
+		}
+
+		private static List<GearCostXml> Costs(List<GearCostXml> costs, string where, List<string> errors)
+		{
+			var result = new List<GearCostXml>();
+			foreach (var cost in costs ?? new List<GearCostXml>())
+			{
+				string type, subtype;
+				if (cost == null)
+				{
+					errors.Add(where + ": an empty entry");
+					return null;
+				}
+
+				if (!SplitItem(cost.Item, out type, out subtype))
+				{
+					errors.Add(where + ": item '" + cost.Item + "' must be Type/Subtype");
+					return null;
+				}
+
+				if (cost.Amount < 1 || cost.PerLevel < 0)
+				{
+					errors.Add(where + ": " + cost.Item + " needs Amount 1 or more and PerLevel 0 or more");
+					return null;
+				}
+
+				result.Add(cost);
+			}
+
+			return result;
+		}
+
+		/// <summary>The ingredients for reaching <paramref name="level"/>: <c>Amount + PerLevel * (level - 2)</c> for
+		/// upgrades, <c>Amount</c> for Mk1.</summary>
+		private static List<ItemCost> Amounts(List<GearCostXml> costs, int level)
+		{
+			var result = new List<ItemCost>();
+			foreach (var cost in costs)
+			{
+				string type, subtype;
+				SplitItem(cost.Item, out type, out subtype);
+				var amount = cost.Amount + (level >= 2 ? cost.PerLevel * (level - 2) : 0);
+				result.Add(new ItemCost(type, subtype, amount));
+			}
+
+			return result;
+		}
+
+		private static bool SplitItem(string item, out string type, out string subtype)
+		{
+			type = subtype = null;
+			if (string.IsNullOrEmpty(item))
+				return false;
+			var slash = item.IndexOf('/');
+			if (slash <= 0 || slash == item.Length - 1 || item.IndexOf('/', slash + 1) >= 0)
+				return false;
+			type = item.Substring(0, slash);
+			subtype = item.Substring(slash + 1);
+			return true;
+		}
+
+		private static bool IsFinite(float value)
+		{
+			return !float.IsNaN(value) && !float.IsInfinity(value);
+		}
+
+		private static bool IsId(string id)
+		{
+			if (string.IsNullOrEmpty(id))
+				return false;
+			foreach (var c in id)
+			{
+				if (!(c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')))
+					return false;
+			}
+
+			return true;
+		}
+
+		private void AddSet(GearSetXml xml, List<string> errors)
+		{
+			if (!IsId(xml.Id))
+			{
+				errors.Add("set id '" + xml.Id + "' must be letters, digits and _");
+				return;
+			}
+
+			if (m_sets.ContainsKey(xml.Id))
+			{
+				errors.Add("set " + xml.Id + " is defined twice");
+				return;
+			}
+
+			var set = new GearSet { Id = xml.Id, Name = string.IsNullOrEmpty(xml.Name) ? xml.Id : xml.Name };
+			foreach (var bonus in xml.Bonuses ?? new List<GearSetBonusXml>())
+			{
+				if (bonus.Pieces < 2 || bonus.Pieces > GearSlots.Count)
+				{
+					errors.Add("set " + xml.Id + ": a bonus needs 2 to " + GearSlots.Count + " pieces, not " + bonus.Pieces);
+					continue;
+				}
+
+				var stats = new StatSheet();
+				var ok = true;
+				foreach (var stat in bonus.Stats ?? new List<GearStatXml>())
+				{
+					GearStat which;
+					if (stat == null || !StatInfo.TryParse(stat.Name, out which))
+					{
+						errors.Add("set " + xml.Id + ": unknown stat '" + (stat == null ? string.Empty : stat.Name) + "'");
+						ok = false;
+						continue;
+					}
+
+					if (!IsFinite(stat.Base))
+					{
+						errors.Add("set " + xml.Id + ": " + stat.Name + " needs a number");
+						ok = false;
+						continue;
+					}
+
+					if (stat.PerLevel != 0f)
+						errors.Add("set " + xml.Id + ": a set bonus has no level, so " + stat.Name + " uses Base only");
+					stats[which] += stat.Base;
+				}
+
+				if (ok)
+					set.Bonuses.Add(new SetBonus { Pieces = bonus.Pieces, Stats = stats });
+			}
+
+			set.Bonuses.Sort((a, b) => a.Pieces.CompareTo(b.Pieces));
+			m_sets.Add(set.Id, set);
+		}
+
+		private void AddLine(GearLineXml xml, float rarityStep, List<string> errors)
+		{
+			if (!IsId(xml.Id))
+			{
+				errors.Add("line id '" + xml.Id + "' must be letters, digits and _");
+				return;
+			}
+
+			var where = "line " + xml.Id + ": ";
+			GearSlot slot;
+			if (!GearSlots.TryParse(xml.Slot, out slot))
+			{
+				errors.Add(where + "unknown slot '" + xml.Slot + "'");
+				return;
+			}
+
+			if (xml.Levels < 1 || xml.Levels > MaxLevels)
+			{
+				errors.Add(where + "Levels must be 1 to " + MaxLevels + ", not " + xml.Levels);
+				return;
+			}
+
+			if (xml.Rarity < 0 || xml.Rarity > MaxRarity)
+			{
+				errors.Add(where + "Rarity must be 0 to " + MaxRarity + ", not " + xml.Rarity);
+				return;
+			}
+
+			if (!string.IsNullOrEmpty(xml.Set) && !m_sets.ContainsKey(xml.Set))
+			{
+				errors.Add(where + "unknown set '" + xml.Set + "'");
+				return;
+			}
+
+			if (!(xml.Mass > 0f) || !(xml.Volume > 0f) || !IsFinite(xml.Mass) || !IsFinite(xml.Volume))
+			{
+				errors.Add(where + "Mass and Volume must be above 0");
+				return;
+			}
+
+			if (string.IsNullOrEmpty(xml.Icon) || string.IsNullOrEmpty(xml.Model))
+			{
+				errors.Add(where + "needs an Icon and a Model");
+				return;
+			}
+
+			var stats = new List<GearStatXml>();
+			foreach (var stat in xml.Stats ?? new List<GearStatXml>())
+			{
+				GearStat which;
+				if (stat == null || !StatInfo.TryParse(stat.Name, out which))
+				{
+					errors.Add(where + "unknown stat '" + (stat == null ? string.Empty : stat.Name) + "'");
+					return;
+				}
+
+				if (!IsFinite(stat.Base) || !IsFinite(stat.PerLevel))
+				{
+					errors.Add(where + stat.Name + " needs numbers for Base and PerLevel");
+					return;
+				}
+
+				stats.Add(stat);
+			}
+
+			var craft = Costs(xml.Craft, where + "Craft", errors);
+			var upgrade = Costs(xml.Upgrade, where + "Upgrade", errors);
+			if (craft == null || upgrade == null)
+				return;
+			if (craft.Count == 0)
+			{
+				errors.Add(where + "needs at least one Craft ingredient");
+				return;
+			}
+
+			if (xml.Levels > 1 && upgrade.Count == 0)
+			{
+				errors.Add(where + "needs at least one Upgrade ingredient for its levels above Mk1");
+				return;
+			}
+
+			foreach (var cost in upgrade)
+			{
+				if (cost.Amount + ((long)cost.PerLevel * Math.Max(0, xml.Levels - 2)) > int.MaxValue)
+				{
+					errors.Add(where + "Upgrade " + cost.Item + " grows past " + int.MaxValue + " by Mk" + xml.Levels);
+					return;
+				}
+			}
+
+			var rarityScale = 1f + (xml.Rarity * rarityStep / 100f);
+			var parts = new List<GearPart>();
+			for (var level = 1; level <= xml.Levels; level++)
+			{
+				var id = PartId(xml.Id, level);
+				if (m_parts.ContainsKey(id))
+				{
+					errors.Add(where + "part " + id + " is defined twice");
+					return;
+				}
+
+				var sheet = new StatSheet();
+				foreach (var stat in stats)
+				{
+					GearStat which;
+					if (StatInfo.TryParse(stat.Name, out which))
+						sheet[which] += (stat.Base + (stat.PerLevel * level)) * rarityScale;
+				}
+
+				parts.Add(new GearPart
+				{
+					Id = id,
+					LineId = xml.Id,
+					Name = (string.IsNullOrEmpty(xml.Name) ? xml.Id : xml.Name) + " Mk" + level,
+					Slot = slot,
+					Level = level,
+					MaxLevel = xml.Levels,
+					SetId = xml.Set ?? string.Empty,
+					Rarity = xml.Rarity,
+					Stats = sheet,
+					Mass = xml.Mass,
+					Volume = xml.Volume,
+					Icon = xml.Icon,
+					Model = xml.Model,
+					PreviousId = level > 1 ? PartId(xml.Id, level - 1) : null,
+					NextId = level < xml.Levels ? PartId(xml.Id, level + 1) : null,
+					Cost = level == 1 ? Amounts(craft, 1) : Amounts(upgrade, level),
+					BuildSeconds = level == 1 ? xml.CraftSeconds : xml.UpgradeSeconds,
+				});
+			}
+
+			foreach (var part in parts)
+			{
+				m_parts.Add(part.Id, part);
+				m_ordered.Add(part);
+			}
+		}
+	}
+}

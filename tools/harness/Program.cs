@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Spacefarer.Core;
 
 namespace Spacefarer.Harness
@@ -11,8 +12,29 @@ namespace Spacefarer.Harness
 			Check.Equal("Spacefarer", ModInfo.Name, "mod name");
 			Check.That(ModInfo.ProtocolVersion >= 1, "protocol version set");
 
+			GearChecks.Repo = FindRepo();
+			GearChecks.Slots();
+			GearChecks.Stats();
+			GearChecks.Buffs();
+			GearChecks.ShippedCatalog();
+			GearChecks.CatalogErrors();
+			GearChecks.Sums();
+			GearChecks.LeverValues();
+			GearChecks.Settings();
+			GearChecks.Text();
+
 			Console.WriteLine(Check.Passes + " passed, " + Check.Failures + " failed");
 			return Check.Failures;
+		}
+
+		private static string FindRepo()
+		{
+			var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+			while (dir != null && !File.Exists(Path.Combine(dir.FullName, "metadata.mod")))
+				dir = dir.Parent;
+			if (dir == null)
+				throw new InvalidOperationException("can't find the repo above " + AppDomain.CurrentDomain.BaseDirectory);
+			return dir.FullName;
 		}
 	}
 }
