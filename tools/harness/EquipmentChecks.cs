@@ -97,6 +97,22 @@ namespace Spacefarer.Harness
 			Check.Equal("Cap_Mk10", Id(PartMatch.Find(ten, onlyTen, "Cap_Mk10", out error)), "the Mk10 by its own id");
 			Check.Equal("Cap_Mk1", Id(PartMatch.Find(ten, new[] { "Cap_Mk1", "Cap_Mk10" }, "Cap_Mk1", out error)), "Mk1 beside Mk10");
 			Check.Equal("Cap_Mk10", Id(PartMatch.Find(ten, onlyTen, "cap", out error)), "a part of a name still matches the one carried");
+
+			// One line's id reads as another line's name: Cap_Mk1 (named Helmet Mk1) and Other_Mk1 (named Cap Mk1).
+			var clashXml = new GearCatalogXml();
+			var cap = GearChecks.Line("Cap", "Helmet", 1, "Health", 1f);
+			cap.Name = "Helmet";
+			var other = GearChecks.Line("Other", "Boots", 1, "Health", 1f);
+			other.Name = "Cap";
+			clashXml.Lines.Add(cap);
+			clashXml.Lines.Add(other);
+			var clash = GearCatalog.Build(clashXml, errors);
+			var both = new[] { "Cap_Mk1", "Other_Mk1" };
+			Check.Equal("Cap_Mk1", Id(PartMatch.Find(clash, both, "Cap_Mk1", out error)), "an id wins over another line's name");
+			Check.Equal("Other_Mk1", Id(PartMatch.Find(clash, both, "Other_Mk1", out error)), "the other part by its own id");
+			Check.Equal(null, PartMatch.Find(clash, new[] { "Other_Mk1" }, "Cap_Mk1", out error), "an id not carried never falls to a name that reads the same");
+			Check.Equal("no Helmet Mk1", error, "and names the part the id means");
+			Check.Equal("Cap_Mk1", Id(PartMatch.Find(clash, both, "helmet mk1", out error)), "a whole name still finds its part");
 		}
 
 		public static void Messages()

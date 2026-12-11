@@ -9,8 +9,9 @@ namespace Spacefarer.Core
 	{
 		/// <summary>
 		/// The one part among <paramref name="ids"/> that <paramref name="text"/> names, ignoring case, spaces and
-		/// underscores. Text that is a whole part's id or name means that part only, carried or not, so "Mk1" never
-		/// becomes a carried Mk10 (the gear screen sends ids). Other text matches any part whose id or name contains it.
+		/// underscores. Text that is a whole part's id means that part only, carried or not, so "Mk1" never becomes a
+		/// carried Mk10 and another line's name never wins over an id (the gear screen sends ids). Then a whole name means
+		/// that part, and other text matches any part whose id or name contains it.
 		/// Returns null and sets <paramref name="error"/> when none or several match.
 		/// </summary>
 		public static GearPart Find(GearCatalog catalog, IEnumerable<string> ids, string text, out string error)
@@ -24,15 +25,26 @@ namespace Spacefarer.Core
 				return null;
 			}
 
-			var exact = parts.Where(p => Exact(p, wanted)).ToList();
-			if (exact.Count == 1)
-				return exact[0];
-			var named = catalog.Parts.FirstOrDefault(p => Exact(p, wanted));
-			if (exact.Count == 0 && named != null)
+			// A whole id first, even where another line's name reads the same: the gear screen sends ids.
+			var byId = catalog.Parts.FirstOrDefault(p => Squash(p.Id) == wanted);
+			if (byId != null)
+			{
+				if (parts.Contains(byId))
+					return byId;
+				error = "no " + byId.Name;
+				return null;
+			}
+
+			var byName = parts.Where(p => Squash(p.Name) == wanted).ToList();
+			if (byName.Count == 1)
+				return byName[0];
+			var named = catalog.Parts.FirstOrDefault(p => Squash(p.Name) == wanted);
+			if (byName.Count == 0 && named != null)
 			{
 				error = "no " + named.Name;
 				return null;
 			}
+
 			var partial = parts.Where(p => Squash(p.Id).Contains(wanted) || Squash(p.Name).Contains(wanted)).ToList();
 			if (partial.Count == 1)
 				return partial[0];
@@ -44,11 +56,6 @@ namespace Spacefarer.Core
 
 			error = "\"" + text.Trim() + "\" matches " + string.Join(", ", partial.Take(5).Select(p => p.Name)) + (partial.Count > 5 ? " and more" : string.Empty);
 			return null;
-		}
-
-		private static bool Exact(GearPart part, string wanted)
-		{
-			return Squash(part.Id) == wanted || Squash(part.Name) == wanted;
 		}
 
 		private static string Squash(string text)

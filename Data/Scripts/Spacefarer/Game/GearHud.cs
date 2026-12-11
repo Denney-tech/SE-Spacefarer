@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using RichHudFramework.Client;
+using RichHudFramework.Internal;
 using RichHudFramework.UI;
 using RichHudFramework.UI.Client;
 using Sandbox.ModAPI;
@@ -25,6 +26,8 @@ namespace Spacefarer.Game
 		private const string GroupName = "Spacefarer";
 		private const string ScreenBind = "GearScreen";
 		private const int RefreshTicks = 30;
+		private const int BindTicks = 60;
+		private const int RestartTicks = 60;
 		private const string TypePrefix = "MyObjectBuilder_";
 
 		private readonly Action<GearCommand> m_send;
@@ -35,8 +38,12 @@ namespace Spacefarer.Game
 		private IBind m_screenBind;
 		private GearWindow m_window;
 		private string m_seen;
+		private string m_savedBinds;
 		private int m_tick;
+		private int m_bindTick;
+		private int m_restartTick;
 		private bool m_settingsOpen;
+		private bool m_wasReset;
 
 		/// <param name="send">Sends a command to the server, as chat would.</param>
 		public GearHud(Action<GearCommand> send)
@@ -74,12 +81,15 @@ namespace Spacefarer.Game
 		public void Update()
 		{
 			if (!Ready)
+			{
+				Restart();
 				return;
+			}
 
-			// Binds change only in Rich HUD's settings: save them as it closes, while Rich HUD is still up, so a later reset
-			// of Rich HUD can't lose them.
+			// Binds change only in Rich HUD's settings: while it is open, save any change within a second, while Rich HUD
+			// is still up, so a reset of Rich HUD can't lose it; and once more as it closes.
 			var settings = RichHudTerminal.Open;
-			if (m_settingsOpen && !settings)
+			if ((settings && ++m_bindTick % BindTicks == 0) || (m_settingsOpen && !settings))
 				SaveBinds();
 			m_settingsOpen = settings;
 
@@ -175,15 +185,39 @@ namespace Spacefarer.Game
 			RichHudTerminal.Root.AddRange(new IModRootMember[] { keys });
 
 			m_window = new GearWindow(HudMain.HighDpiRoot, m_send);
+			m_wasReset = false;
 			SpacefarerSession.Log("Rich HUD gear screen ready");
 		}
 
+		/// <summary>Rich HUD dropped this client (an error in it or in Rich HUD Master, or the session unloading): the
+		/// window and binds went with it. <see cref="Restart"/> registers again.</summary>
 		private void OnReset()
 		{
 			m_binds = null;
 			m_screenBind = null;
 			m_window = null;
 			m_settingsOpen = false;
+			m_wasReset = true;
+		}
+
+		/// <summary>
+		/// After a reset, registers with Rich HUD again once a second until it answers: the reset closes the old client,
+		/// and only <c>RichHudClient.Init</c> registers a new one (it does nothing while the old one is still open).
+		/// <see cref="OnRegistered"/> then builds the binds and window afresh for the new client.
+		/// </summary>
+		private void Restart()
+		{
+			if (!m_wasReset || ExceptionHandler.Reloading || ExceptionHandler.Unloading || ++m_restartTick % RestartTicks != 0)
+				return;
+			try
+			{
+				RichHudClient.Init(ModInfo.Name, OnRegistered, OnReset);
+			}
+			catch (Exception e)
+			{
+				m_wasReset = false;
+				SpacefarerSession.Log("can't restart the Rich HUD gear screen; chat commands still work: " + e.Message);
+			}
 		}
 
 		private void SaveBinds()
@@ -192,8 +226,13 @@ namespace Spacefarer.Game
 				return;
 			try
 			{
+				// Written only when the binds differ from the last write, since this runs every second in Rich HUD's settings.
+				var xml = MyAPIGateway.Utilities.SerializeToXML(m_binds.GetBindDefinitions());
+				if (xml == m_savedBinds)
+					return;
 				using (var writer = MyAPIGateway.Utilities.WriteFileInLocalStorage(BindFile, typeof(GearHud)))
-					writer.Write(MyAPIGateway.Utilities.SerializeToXML(m_binds.GetBindDefinitions()));
+					writer.Write(xml);
+				m_savedBinds = xml;
 			}
 			catch (Exception e)
 			{

@@ -165,7 +165,8 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      settings and the body's buffs. The client asks again when its synced equipment inventory or the tool in hand
      changes, and after each button. Buttons send the same Wear and Remove commands as chat, by part id and slot.
    - **Untested until the user plays it:** everything drawn (scenarios run a dedicated server without a HUD), the
-     key bind and `Binds.xml`, and the screen on a hosted game (server calls) and on a remote client (messages).
+     key bind and `Binds.xml`, the screen coming back after a Rich HUD reset (it registers again), and the screen
+     on a hosted game (server calls) and on a remote client (messages).
 3. **Looks (mod):** our own texture sets per part (asset-modifier SBCs from `tools/gen`), drawn on every client and synced; attached models on bones; the
    first art from the game's own meshes and skin textures.
 4. **Offline rendering:** `dump-character` in SE Offline and the viewer, mounting the mod and plugins; render
