@@ -82,7 +82,20 @@ namespace Spacefarer.Scenarios
 			yield return 15;
 			CheckWearing(body, baseVolume, "SF_FieldHelmet_Mk5", "SF_CargoPack_Mk5", "SF_FieldBoots_Mk2");
 
-			foreach (var part in new[] { "pack", "boots", "SF_FieldHelmet_Mk5" })
+			// The gear screen's buttons send the part's id (phase 2b), and it shows the server's sheet.
+			reply = ModHooks.Command(body.EntityId, "Wear", "SF_FieldHelmet_Mk3");
+			Log("gear screen, Wear SF_FieldHelmet_Mk3: " + reply);
+			Check(reply.Contains("Wearing Field Helmet Mk3") && Bodies.Count(worn, "SF_FieldHelmet_Mk3") == 1 && Bodies.Count(own, "SF_FieldHelmet_Mk5") == 1,
+				"the screen's Wear names a part by id, exactly, beside its other levels");
+			var sheet = ModHooks.Sheet(body.EntityId).Split('\n');
+			Log("sheet: " + string.Join(" | ", sheet));
+			Check(sheet.Length > 12 && sheet[2] == "SF_FieldHelmet_Mk3" && sheet[5] == "SF_FieldBoots_Mk2" && sheet[7] == "SF_CargoPack_Mk5" && sheet[3].Length == 0,
+				"the sheet lists what is worn, slot by slot, with stat lines after");
+			Check(sheet[0] == "1", "and says the buff stats work (Survival Buffs on, a player's body)");
+			yield return 15;
+			CheckWearing(body, baseVolume, "SF_FieldHelmet_Mk3", "SF_CargoPack_Mk5", "SF_FieldBoots_Mk2");
+
+			foreach (var part in new[] { "pack", "boots", "SF_FieldHelmet_Mk3" })
 				Log("/sf remove " + part + ": " + ModHooks.Command(body.EntityId, "Remove", part));
 			yield return 15;
 			Check(worn.GetItems().Count == 0, "everything is off");

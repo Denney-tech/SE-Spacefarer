@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using RichHudFramework.Client;
+using RichHudFramework.UI;
+using RichHudFramework.UI.Client;
+using Sandbox.ModAPI;
+using Spacefarer.Core;
+using VRage.Game.ModAPI;
+using VRage.Input;
+using InventoryItem = VRage.Game.ModAPI.Ingame.MyInventoryItem;
+
+namespace Spacefarer.Game
+{
+	/// <summary>
+	/// The gear screen on Rich HUD Framework (phase 2b): starts once Rich HUD Master answers, opens on its key (Ctrl+Alt+I
+	/// by default, changed in Rich HUD's settings, F2) or <c>/sf gear</c>, and keeps the window in step with the body.
+	/// Without Rich HUD Master the chat commands work as before.
+	/// </summary>
+	internal sealed class GearHud
+	{
+		/// <summary>The player's binds, in the mod's local storage.</summary>
+		public const string BindFile = "Binds.xml";
+
+		private const string GroupName = "Spacefarer";
+		private const string ScreenBind = "GearScreen";
+		private const int RefreshTicks = 30;
+		private const string TypePrefix = "MyObjectBuilder_";
+
+		private readonly Action<GearCommand> m_send;
+		private readonly List<InventoryItem> m_items = new List<InventoryItem>();
+		private readonly List<KeyValuePair<string, float>> m_stacks = new List<KeyValuePair<string, float>>();
+		private readonly StringBuilder m_signature = new StringBuilder();
+		private IBindGroup m_binds;
+		private IBind m_screenBind;
+		private GearWindow m_window;
+		private string m_seen;
+		private int m_tick;
+
+		/// <param name="send">Sends a command to the server, as chat would.</param>
+		public GearHud(Action<GearCommand> send)
+		{
+			m_send = send;
+		}
+
+		/// <summary>Whether Rich HUD answered and the window is built.</summary>
+		public bool Ready
+		{
+			get { return RichHudClient.Registered && m_binds != null && m_window != null; }
+		}
+
+		public void Start()
+		{
+			RichHudClient.Init(ModInfo.Name, OnRegistered, OnReset);
+		}
+
+		public void Unload()
+		{
+			SaveBinds();
+		}
+
+		/// <summary>Opens the window and asks the server for the body's sheet.</summary>
+		public void Open()
+		{
+			if (!Ready)
+				return;
+			m_window.Open();
+			m_seen = null;
+			Refresh();
+		}
+
+		/// <summary>Every tick.</summary>
+		public void Update()
+		{
+			if (!Ready)
+				return;
+			var chat = MyAPIGateway.Gui.ChatEntryVisible;
+			if (m_screenBind.IsNewPressed && !chat)
+			{
+				if (m_window.Visible)
+					m_window.Close();
+				else if (!MyAPIGateway.Gui.IsCursorVisible)
+					Open();
+			}
+
+			if (m_window.Visible)
+			{
+				if (MyAPIGateway.Input.IsNewKeyPressed(MyKeys.Escape))
+					m_window.Close();
+				else if (++m_tick % RefreshTicks == 0)
+					Refresh();
+			}
+
+			HudMain.EnableCursor = m_window.Visible;
+		}
+
+		/// <summary>The server's sheet for this player.</summary>
+		public void OnSheet(GearSheet sheet)
+		{
+			if (Ready)
+				m_window.ShowSheet(sheet);
+		}
+
+		/// <summary>A line from the server, shown on the window while it is open (it is in chat too).</summary>
+		public void OnText(string text)
+		{
+			if (Ready && m_window.Visible)
+				m_window.ShowStatus(text);
+		}
+
+		private static BindDefinition[] LoadBinds()
+		{
+			try
+			{
+				if (!MyAPIGateway.Utilities.FileExistsInLocalStorage(BindFile, typeof(GearHud)))
+					return null;
+				using (var reader = MyAPIGateway.Utilities.ReadFileInLocalStorage(BindFile, typeof(GearHud)))
+					return MyAPIGateway.Utilities.SerializeFromXML<BindDefinition[]>(reader.ReadToEnd());
+			}
+			catch (Exception e)
+			{
+				SpacefarerSession.Log("can't read " + BindFile + ", using the default keys: " + e.Message);
+				return null;
+			}
+		}
+
+		private static ControlHandle[] DefaultCombo()
+		{
+			return new[] { new ControlHandle(MyKeys.Control), new ControlHandle(MyKeys.Alt), new ControlHandle(MyKeys.I) };
+		}
+
+		private static string TypeName(string typeId)
+		{
+			return typeId.StartsWith(TypePrefix, StringComparison.Ordinal) ? typeId.Substring(TypePrefix.Length) : typeId;
+		}
+
+		private void OnRegistered()
+		{
+			var combo = DefaultCombo();
+			m_binds = BindManager.GetOrCreateGroup(GroupName);
+			var init = new BindGroupInitializer();
+			init.Add(ScreenBind, combo[0], combo[1], combo[2]);
+			m_binds.RegisterBinds(init);
+			var saved = LoadBinds();
+			if (saved == null || !m_binds.TryLoadBindData(saved))
+				SaveBinds();
+			m_screenBind = m_binds[ScreenBind];
+
+			var names = new string[combo.Length];
+			for (var i = 0; i < combo.Length; i++)
+				names[i] = BindManager.GetControlName(combo[i]);
+			var keys = new RebindPage { Name = "Keys" };
+			keys.Add(m_binds, new[] { new BindDefinition(ScreenBind, names) });
+			RichHudTerminal.Root.Enabled = true;
+			RichHudTerminal.Root.AddRange(new IModRootMember[] { keys });
+
+			m_window = new GearWindow(HudMain.HighDpiRoot, m_send);
+			SpacefarerSession.Log("Rich HUD gear screen ready");
+		}
+
+		private void OnReset()
+		{
+			m_binds = null;
+			m_screenBind = null;
+			m_window = null;
+		}
+
+		private void SaveBinds()
+		{
+			if (m_binds == null)
+				return;
+			try
+			{
+				using (var writer = MyAPIGateway.Utilities.WriteFileInLocalStorage(BindFile, typeof(GearHud)))
+					writer.Write(MyAPIGateway.Utilities.SerializeToXML(m_binds.GetBindDefinitions()));
+			}
+			catch (Exception e)
+			{
+				SpacefarerSession.Log("can't write " + BindFile + ": " + e.Message);
+			}
+		}
+
+		/// <summary>
+		/// Lists the carried parts again, and asks the server for a new sheet when what is worn or the tool in hand
+		/// changed since the last ask (the equipment inventory is synced to this machine, so its change shows here).
+		/// </summary>
+		private void Refresh()
+		{
+			var me = MyAPIGateway.Session.Player == null ? null : MyAPIGateway.Session.Player.Character;
+			if (me == null || me.IsDead)
+			{
+				m_window.ShowCarried(null);
+				if (m_seen != string.Empty)
+					m_window.ShowSheet(GearSheet.Failed("You have no body right now."));
+				m_seen = string.Empty;
+				return;
+			}
+
+			m_stacks.Clear();
+			Read(me.GetInventory(0), null);
+			m_window.ShowCarried(GearScreenModel.Carried(SpacefarerSession.Catalog, m_stacks));
+
+			m_signature.Clear();
+			m_signature.Append(me.EntityId).Append('|').Append(GearServer.ToolInHand(me));
+			Read(EquipmentInventory.Get(me), m_signature);
+			var seen = m_signature.ToString();
+			if (seen == m_seen)
+				return;
+			m_seen = seen;
+			m_send(GearScreenModel.Sheet());
+		}
+
+		/// <summary>The parts in <paramref name="inventory"/>: into <see cref="m_stacks"/>, or onto <paramref name="signature"/>.</summary>
+		private void Read(IMyInventory inventory, StringBuilder signature)
+		{
+			if (inventory == null)
+				return;
+			m_items.Clear();
+			inventory.GetItems(m_items);
+			foreach (var item in m_items)
+			{
+				if (TypeName(item.Type.TypeId) != GearCatalog.PartTypeId)
+					continue;
+				if (signature == null)
+					m_stacks.Add(new KeyValuePair<string, float>(item.Type.SubtypeId, (float)item.Amount));
+				else
+					signature.Append('|').Append(item.Type.SubtypeId).Append('x').Append((float)item.Amount);
+			}
+		}
+	}
+}

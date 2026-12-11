@@ -27,6 +27,8 @@ namespace Spacefarer.Harness
 			EquipmentChecks.Messages();
 			EquipmentChecks.Records();
 			EquipmentChecks.Report();
+			ScreenChecks.Sheet();
+			ScreenChecks.Model();
 
 			Console.WriteLine(Check.Passes + " passed, " + Check.Failures + " failed");
 			return Check.Failures;

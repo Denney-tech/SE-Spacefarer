@@ -69,6 +69,7 @@ namespace Spacefarer.Harness
 			Check.That(GearCommand.TryParse("/sf remove helmet", out command) && command.Kind == GearCommandKind.Remove && command.Argument == "helmet", "remove takes a slot");
 			Check.That(GearCommand.TryParse("/sf wear", out command) && command.Kind == GearCommandKind.Help && command.Error.Contains("needs a part"), "wear without a part explains");
 			Check.That(GearCommand.TryParse("/sf dance", out command) && command.Kind == GearCommandKind.Help && command.Error.Contains("unknown command"), "an unknown command explains");
+			Check.That(GearCommand.TryParse("/sf sheet", out command) && command.Kind == GearCommandKind.Help && command.Error != null, "the screen's sheet request can't be typed");
 
 			Check.Section("PartMatch");
 			var catalog = GearChecks.Shipped();
@@ -91,13 +92,27 @@ namespace Spacefarer.Harness
 			string error;
 			var command = GearMessages.ReadRequest(GearMessages.Request(new GearCommand { Kind = GearCommandKind.Wear, Argument = "Field Helmet Mk2" }), out error);
 			Check.That(command != null && command.Kind == GearCommandKind.Wear && command.Argument == "Field Helmet Mk2" && error == null, "a command round-trips");
-			Check.Equal("line one\nline two", GearMessages.ReadReply(GearMessages.Reply("line one\nline two"), out error), "a reply round-trips");
+			GearSheet sheet;
+			Check.Equal("line one\nline two", GearMessages.ReadReply(GearMessages.Reply("line one\nline two"), out sheet, out error), "a reply round-trips");
+			Check.That(sheet == null && error == null, "as text, not a sheet");
+			var sent = new GearSheet { HasBuffs = true };
+			sent.Worn[(int)GearSlot.Boots] = "SF_FieldBoots_Mk2";
+			sent.Stats.Add("Move speed +4%");
+			Check.Equal(null, GearMessages.ReadReply(GearMessages.SheetReply(sent), out sheet, out error), "a sheet reply has no text");
+			Check.That(sheet != null && sheet.HasBuffs && sheet.Worn[(int)GearSlot.Boots] == "SF_FieldBoots_Mk2" && sheet.Stats.Count == 1 && error == null, "and its sheet round-trips");
+			Check.Equal(null, GearMessages.ReadReply(Encoding.UTF8.GetBytes("SF" + ModInfo.ProtocolVersion + "\nS\nbroken"), out sheet, out error), "a broken sheet isn't read");
+			Check.That(sheet == null && error == "unreadable reply", "and says so (" + error + ")");
+			Check.Equal(null, GearMessages.ReadReply(Encoding.UTF8.GetBytes("SF" + ModInfo.ProtocolVersion + "\nQ\nx"), out sheet, out error), "an unknown reply kind isn't read");
+			Check.Equal(null, GearMessages.ReadReply(Encoding.UTF8.GetBytes("SF1\nhello"), out sheet, out error), "a protocol 1 reply isn't read");
+			Check.That(error != null && error.Contains("versions differ"), "and says why (" + error + ")");
+			var ask = GearMessages.ReadRequest(GearMessages.Request(GearScreenModel.Sheet()), out error);
+			Check.That(ask != null && ask.Kind == GearCommandKind.Sheet, "the screen's sheet request round-trips");
 			Check.Equal(null, GearMessages.ReadRequest(Encoding.UTF8.GetBytes("SF999\nWear\nx"), out error), "another protocol version isn't read");
 			Check.That(error != null && error.Contains("versions differ"), "and says why (" + error + ")");
 			Check.Equal(null, GearMessages.ReadRequest(Encoding.UTF8.GetBytes("hello"), out error), "garbage isn't read");
 			Check.Equal(null, GearMessages.ReadRequest(GearMessages.Reply("Dance"), out error), "a reply isn't a command");
 			Check.Equal(null, GearMessages.ReadRequest(Encoding.UTF8.GetBytes("SF" + ModInfo.ProtocolVersion + "\n99\nx"), out error), "an undefined command number isn't read");
-			Check.Equal(null, GearMessages.ReadReply(null, out error), "no data isn't a reply");
+			Check.Equal(null, GearMessages.ReadReply(null, out sheet, out error), "no data isn't a reply");
 		}
 
 		public static void Records()

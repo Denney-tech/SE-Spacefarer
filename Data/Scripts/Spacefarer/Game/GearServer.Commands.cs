@@ -15,23 +15,16 @@ namespace Spacefarer.Game
 		/// <summary>Carries out <paramref name="command"/> from the player with <paramref name="steamId"/> and returns the reply.</summary>
 		public string Handle(ulong steamId, GearCommand command)
 		{
-			m_players.Clear();
-			MyAPIGateway.Players.GetPlayers(m_players, p => p.SteamUserId == steamId);
-			var character = m_players.Count == 0 ? null : m_players[0].Character;
-			if (character == null || character.IsDead)
-				return "You have no body right now.";
-			var body = Track(character);
-			if (body == null)
-				return "This body can't wear gear.";
 			var notes = new List<string>();
-			if (body.Fresh)
-				Restore(body, notes);
-			if (body.Dirty)
-				Check(body, notes);
+			string problem;
+			var body = Settled(steamId, notes, out problem);
+			if (body == null)
+				return problem;
 			switch (command.Kind)
 			{
 				case GearCommandKind.Gear:
-					notes.Add(GearReport.Text(Catalog, body.Loadout, body.Levers, SurvivalBuffs && GearBuffs.Has(character)));
+				case GearCommandKind.Sheet:
+					notes.Add(GearReport.Text(Catalog, body.Loadout, body.Levers, HasBuffs(body)));
 					break;
 				case GearCommandKind.Wear:
 					notes.Add(Wear(body, command.Argument, notes));
@@ -45,6 +38,57 @@ namespace Spacefarer.Game
 			}
 
 			return string.Join("\n", notes);
+		}
+
+		/// <summary>
+		/// The gear screen's sheet for the player with <paramref name="steamId"/> (phase 2b). Notes from settling the body
+		/// first (parts sent back) go to the player's chat.
+		/// </summary>
+		public GearSheet Sheet(ulong steamId)
+		{
+			var notes = new List<string>();
+			string problem;
+			var body = Settled(steamId, notes, out problem);
+			if (notes.Count > 0)
+				GearChat.Send(steamId, string.Join("\n", notes));
+			return body == null ? GearSheet.Failed(problem) : SheetOf(body);
+		}
+
+		private static bool HasBuffs(WornBody body)
+		{
+			return SurvivalBuffs && GearBuffs.Has(body.Character);
+		}
+
+		private static GearSheet SheetOf(WornBody body)
+		{
+			return GearSheet.From(body.Loadout, body.Levers, HasBuffs(body));
+		}
+
+		/// <summary>The player's tracked body with its parts restored and checked, or null and <paramref name="problem"/>.</summary>
+		private WornBody Settled(ulong steamId, List<string> notes, out string problem)
+		{
+			problem = null;
+			m_players.Clear();
+			MyAPIGateway.Players.GetPlayers(m_players, p => p.SteamUserId == steamId);
+			var character = m_players.Count == 0 ? null : m_players[0].Character;
+			if (character == null || character.IsDead)
+			{
+				problem = "You have no body right now.";
+				return null;
+			}
+
+			var body = Track(character);
+			if (body == null)
+			{
+				problem = "This body can't wear gear.";
+				return null;
+			}
+
+			if (body.Fresh)
+				Restore(body, notes);
+			if (body.Dirty)
+				Check(body, notes);
+			return body;
 		}
 
 		private string Wear(WornBody body, string text, List<string> notes)

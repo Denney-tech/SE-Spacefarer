@@ -4,7 +4,10 @@ A Space Engineers 1 mod, with optional client and server plugins, that adds RPG-
 modular gear: helmet, suit, armour, gloves, boots and pack as separate parts you equip and upgrade, each changing
 your stats and your look.
 
-Early development: gear can be crafted and worn; looks, the gear screen and the plugins come later.
+Early development: gear can be crafted and worn, with a gear screen; looks and the plugins come later.
+
+**Requires [Rich HUD Master](https://steamcommunity.com/sharedfiles/filedetails/?id=1965654081)** for the gear
+screen. Without it, everything else works and the chat commands stand in for the screen.
 
 ## Mod and plugins
 
@@ -30,12 +33,16 @@ Hired Hands (crew for hire) will dress its crew in Spacefarer gear once this mod
 - **Your equipment inventory** sits beside your own in the inventory screen. Drag a part into it to wear it, and back
   out to take it off. Putting in a second part for a slot swaps them: the old one goes back to your inventory, and so
   does anything that isn't gear. When your inventory is full, they drop beside you instead.
-- **Chat commands** do the same: `/sf gear` shows what you wear and your stats, `/sf wear <part>` wears a part from
-  your inventory (any unique part of its name), `/sf remove <slot or part>` takes one off, `/sf` lists them.
+- **The gear screen** opens with **Ctrl+Alt+I** or `/sf gear`. It shows each slot with what you wear and a Remove
+  button, the parts in your inventory with Wear, and your stats. Click a part to see its own stats. Change the key
+  in Rich HUD's settings (F2); Escape or the key again closes the screen.
+- **Chat commands** do the same: `/sf gear` opens the screen (or, without Rich HUD, shows what you wear and your
+  stats), `/sf wear <part>` wears a part from your inventory (any unique part of its name), `/sf remove <slot or
+  part>` takes one off, `/sf` lists them.
 - **Tool parts** (welder, grinder, drill, weapon) count only while that tool is in your hands.
 - **Worn gear weighs nothing** on your body; its stats are the cost.
 - **The world's Survival Buffs option must be on** for health, movement, welding, grinding and oxygen stats. With it
-  off, `/sf gear` marks them as having no effect, and admins are told when they spawn.
+  off, the gear screen and `/sf gear` mark them as having no effect, and admins are told when they spawn.
 
 ## World settings
 

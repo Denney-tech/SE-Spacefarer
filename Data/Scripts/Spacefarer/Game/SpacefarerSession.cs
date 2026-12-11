@@ -69,6 +69,12 @@ namespace Spacefarer.Game
 				m_server.Save();
 		}
 
+		/// <summary>Writes <paramref name="text"/> to the game's log and console, after the mod's name.</summary>
+		internal static void Log(string text)
+		{
+			MyLog.Default.WriteLineAndConsole(ModInfo.Name + ": " + text);
+		}
+
 		protected override void UnloadData()
 		{
 			MyAPIGateway.Multiplayer.UnregisterSecureMessageHandler(GearMessages.Channel, OnMessage);
@@ -124,11 +130,6 @@ namespace Spacefarer.Game
 			return settings;
 		}
 
-		private static void Log(string text)
-		{
-			MyLog.Default.WriteLineAndConsole(ModInfo.Name + ": " + text);
-		}
-
 		/// <summary>A command from a player (on the server) or a reply to this machine's player (on a client).</summary>
 		private void OnMessage(ushort channel, byte[] data, ulong sender, bool fromServer)
 		{
@@ -138,11 +139,14 @@ namespace Spacefarer.Game
 					return;
 				string error;
 				var command = GearMessages.ReadRequest(data, out error);
-				GearChat.Send(sender, command == null ? error : m_server.Handle(sender, command));
+				if (command != null && command.Kind == GearCommandKind.Sheet)
+					MyAPIGateway.Multiplayer.SendMessageTo(GearMessages.Channel, GearMessages.SheetReply(m_server.Sheet(sender)), sender);
+				else
+					GearChat.Send(sender, command == null ? error : m_server.Handle(sender, command));
 			}
 			else if (fromServer && m_client != null)
 			{
-				GearClient.Receive(data);
+				m_client.Receive(data);
 			}
 		}
 
