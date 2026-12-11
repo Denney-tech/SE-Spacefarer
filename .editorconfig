@@ -167,3 +167,6 @@ dotnet_diagnostic.CA1305.severity = suggestion
 # so it is marked generated, which the style and quality analyzers skip. The mod
 # API whitelist (MDK01) still checks it, as the game does.
 # ============================================================================
+[Data/Scripts/Spacefarer/RichHud/**.cs]
+generated_code = true
+dotnet_diagnostic.MDK01.severity = error
