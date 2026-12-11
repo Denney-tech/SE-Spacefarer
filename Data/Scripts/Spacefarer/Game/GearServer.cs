@@ -395,7 +395,8 @@ namespace Spacefarer.Game
 			Apply(body);
 		}
 
-		/// <summary>With <see cref="GearDeathMode.Keep"/>, takes the worn parts out before the game turns them into a bag.</summary>
+		/// <summary>With <see cref="GearDeathMode.Keep"/>, takes the worn parts out before the game turns them into a bag; when
+		/// Worn.xml didn't read, leaves them to drop.</summary>
 		private void OnDied(IMyCharacter character)
 		{
 			WornBody body;
@@ -404,6 +405,14 @@ namespace Spacefarer.Game
 			var equipment = EquipmentInventory.Get(character);
 			if (SpacefarerSession.Settings.GearOnDeath != GearDeathMode.Keep || equipment == null)
 				return;
+
+			// Kept parts couldn't be saved over a Worn.xml that didn't read, so they drop in a bag as with Drop.
+			if (!m_recordsReadable)
+			{
+				Log("gear: " + RecordsFile + " didn't read at load, so a death drops the worn parts instead of keeping them");
+				return;
+			}
+
 			var identity = body != null && body.IdentityId != 0 ? body.IdentityId : Identity(character);
 			if (identity == 0)
 				return;
