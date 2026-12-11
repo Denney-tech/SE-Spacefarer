@@ -10,6 +10,9 @@ Plan: .claude/docs/plan.md (gear first; phases and the user's decisions).
 - `Data/Scripts/Spacefarer/Core/`: pure C# with **no game types** (rules, codecs, settings). The harness and both
   plugins compile these files unchanged, so keep them C# 6 and free of `Sandbox`/`VRage` references.
 - `Data/Scripts/Spacefarer/Game/`: everything that touches the game.
+- `Data/Scripts/Spacefarer/RichHud/`: Rich HUD Framework's client 1.3.0.0 (MIT), vendored unchanged as its author
+  asks (mods compile to separate assemblies; Rich HUD Master, Workshop 1965654081, is the runtime dependency). Never
+  edit it; update by copying a newer release over it (Hired Hands carries the same copy).
 - `Data/Spacefarer/Gear.xml`: the gear catalogue (Spacefarer's own format, `Core/GearCatalogXml.cs`). The
   `Data/*_Spacefarer*.sbc` files are generated from it and `Core/BuffTables.cs` by `tools/gen`: edit those, rerun the
   generator, never edit the .sbc files.
