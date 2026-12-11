@@ -126,10 +126,13 @@ namespace Spacefarer.Game
 			m_status.Text = text == null ? string.Empty : text.Replace('\n', ' ');
 		}
 
-		/// <summary>What the server says the body wears, and its stats.</summary>
+		/// <summary>What the server says the body wears, and its stats. A sheet that only gives a problem (no body) clears the
+		/// clicked part, since it says nothing about the buffs its stats' notes depend on.</summary>
 		public void ShowSheet(GearSheet sheet)
 		{
 			m_sheet = sheet ?? new GearSheet();
+			if (m_sheet.Problem.Length > 0)
+				m_selectedPart = null;
 			var catalog = SpacefarerSession.Catalog;
 			for (var i = 0; i < GearSlots.Count; i++)
 			{

@@ -82,6 +82,10 @@ namespace Spacefarer.Game
 		{
 			if (!Ready)
 			{
+				// Rich HUD's own Reload prompt closes the client without calling OnReset: a client that was up and is no
+				// longer registered counts as reset, so Restart registers again.
+				if (m_binds != null && !RichHudClient.Registered)
+					OnReset();
 				Restart();
 				return;
 			}
