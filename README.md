@@ -29,7 +29,7 @@ Hired Hands (crew for hire) will dress its crew in Spacefarer gear once this mod
 
 - **Your equipment inventory** sits beside your own in the inventory screen. Drag a part into it to wear it, and back
   out to take it off. Putting in a second part for a slot swaps them: the old one goes back to your inventory, and so
-  does anything that isn't gear.
+  does anything that isn't gear. When your inventory is full, they drop beside you instead.
 - **Chat commands** do the same: `/sf gear` shows what you wear and your stats, `/sf wear <part>` wears a part from
   your inventory (any unique part of its name), `/sf remove <slot or part>` takes one off, `/sf` lists them.
 - **Tool parts** (welder, grinder, drill, weapon) count only while that tool is in your hands.

@@ -42,6 +42,7 @@ namespace Spacefarer.Game
 		private readonly List<long> m_gone = new List<long>();
 		private readonly HashSet<long> m_warned = new HashSet<long>();
 		private WornRecords m_records = new WornRecords();
+		private bool m_recordsReadable = true;
 		private int m_tick;
 
 		/// <summary>The world's Survival Buffs option (user, 2026-12-10: gear's buff stats require it).</summary>
@@ -58,7 +59,7 @@ namespace Spacefarer.Game
 		/// <summary>Reads the kept parts. Called from LoadData.</summary>
 		public void Load()
 		{
-			m_records = ReadRecords();
+			m_records = ReadRecords(out m_recordsReadable);
 		}
 
 		/// <summary>Takes over every body in the world and starts listening. Called from BeforeStart.</summary>
@@ -97,6 +98,13 @@ namespace Spacefarer.Game
 		/// <summary>Writes the kept parts. Called from SaveData.</summary>
 		public void Save()
 		{
+			// A file that didn't read keeps its parts, to be corrected by hand; this session's kept parts aren't saved.
+			if (!m_recordsReadable)
+			{
+				Log("gear: not writing " + RecordsFile + ", which didn't read at load");
+				return;
+			}
+
 			try
 			{
 				using (var writer = MyAPIGateway.Utilities.WriteFileInWorldStorage(RecordsFile, typeof(SpacefarerSession)))
@@ -140,18 +148,19 @@ namespace Spacefarer.Game
 				Forget(id);
 		}
 
+		/// <summary>The tool slot of the tool in <paramref name="character"/>'s hands, or null.</summary>
+		internal static GearSlot? ToolInHand(IMyCharacter character)
+		{
+			var gun = character.EquippedTool as IMyHandheldGunObject<MyDeviceBase>;
+			return gun == null || gun.PhysicalItemDefinition == null ? null : GearSlots.ToolSlotFor(gun.PhysicalItemDefinition.Id.SubtypeName);
+		}
+
 		/// <summary>The identity that owns <paramref name="character"/>, or 0.</summary>
 		private static long Identity(IMyCharacter character)
 		{
 			var owner = character as IMyComponentOwner<MyIDModule>;
 			MyIDModule module;
 			return owner != null && owner.GetComponent(out module) && module != null ? module.Owner : 0;
-		}
-
-		private static GearSlot? ToolInHand(IMyCharacter character)
-		{
-			var gun = character.EquippedTool as IMyHandheldGunObject<MyDeviceBase>;
-			return gun == null || gun.PhysicalItemDefinition == null ? null : GearSlots.ToolSlotFor(gun.PhysicalItemDefinition.Id.SubtypeName);
 		}
 
 		private static bool WearsTools(Loadout loadout)
@@ -215,8 +224,9 @@ namespace Spacefarer.Game
 			MyLog.Default.WriteLineAndConsole(ModInfo.Name + ": " + text);
 		}
 
-		private static WornRecords ReadRecords()
+		private static WornRecords ReadRecords(out bool readable)
 		{
+			readable = true;
 			try
 			{
 				if (!MyAPIGateway.Utilities.FileExistsInWorldStorage(RecordsFile, typeof(SpacefarerSession)))
@@ -228,7 +238,8 @@ namespace Spacefarer.Game
 			}
 			catch (Exception e)
 			{
-				Log("gear: can't read " + RecordsFile + ", no parts kept: " + e.Message);
+				Log("gear: can't read " + RecordsFile + ", leaving it as it is and keeping no parts this session: " + e.Message);
+				readable = false;
 				return new WornRecords();
 			}
 		}
@@ -245,14 +256,32 @@ namespace Spacefarer.Game
 		/// <summary>Moves <paramref name="back"/> to the body's own inventory; when it doesn't fit, drops it. False if dropped.</summary>
 		private static bool Return(IMyInventory equipment, IMyInventory own, EquipmentReturn back)
 		{
-			var index = IndexOf(equipment, back.ItemId);
-			if (index < 0)
-				return true;
 			var amount = (MyFixedPoint)back.Amount;
-			if (equipment.TransferItemTo(own, index, null, true, amount, false))
+			var rest = amount - Move(equipment, own, back.ItemId, amount);
+			if (rest <= 0)
 				return true;
-			equipment.RemoveItems(back.ItemId, amount, true, true);
+			equipment.RemoveItems(back.ItemId, rest, true, true);
 			return false;
+		}
+
+		/// <summary>
+		/// Moves up to <paramref name="amount"/> of the stack <paramref name="itemId"/> and returns how much moved. The
+		/// ModAPI transfer reports true without a connection check even when nothing fits, so this compares the stack.
+		/// </summary>
+		private static MyFixedPoint Move(IMyInventory from, IMyInventory to, uint itemId, MyFixedPoint amount)
+		{
+			var before = Amount(from, itemId);
+			if (before <= 0)
+				return 0;
+			from.TransferItemTo(to, IndexOf(from, itemId), null, true, amount, false);
+			return before - Amount(from, itemId);
+		}
+
+		private static MyFixedPoint Amount(IMyInventory inventory, uint itemId)
+		{
+			var index = IndexOf(inventory, itemId);
+			var item = index < 0 ? null : inventory.GetItemAt(index);
+			return item.HasValue ? item.Value.Amount : 0;
 		}
 
 		private static string Note(ReturnReason reason, string name)

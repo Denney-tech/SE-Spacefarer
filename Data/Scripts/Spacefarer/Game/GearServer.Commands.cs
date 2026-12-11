@@ -58,8 +58,8 @@ namespace Spacefarer.Game
 			var part = PartMatch.Find(Catalog, ids, text, out error);
 			if (part == null)
 				return error + " in your inventory.";
-			var index = m_items.FindIndex(i => i.Type.SubtypeId == part.Id && TypeName(i.Type.TypeId) == GearCatalog.PartTypeId);
-			if (!own.TransferItemTo(equipment, index, null, true, (MyFixedPoint)1, false))
+			var stack = m_items.Find(i => i.Type.SubtypeId == part.Id && TypeName(i.Type.TypeId) == GearCatalog.PartTypeId);
+			if (Move(own, equipment, stack.ItemId, 1) < 1)
 				return "No room in your equipment inventory for " + part.Name + ".";
 			Check(body, notes);
 			return "Wearing " + part.Name + ".";
@@ -87,7 +87,7 @@ namespace Spacefarer.Game
 			m_items.Clear();
 			equipment.GetItems(m_items);
 			var index = m_items.FindIndex(i => i.Type.SubtypeId == part.Id && TypeName(i.Type.TypeId) == GearCatalog.PartTypeId);
-			if (index < 0 || !equipment.TransferItemTo(body.Character.GetInventory(0), index, null, true, (MyFixedPoint)1, false))
+			if (index < 0 || Move(equipment, body.Character.GetInventory(0), m_items[index].ItemId, 1) < 1)
 				return "No room in your inventory for " + part.Name + ".";
 			var notes = new List<string>();
 			Check(body, notes);

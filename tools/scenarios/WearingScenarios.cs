@@ -59,8 +59,8 @@ namespace Spacefarer.Scenarios
 				"a second helmet replaces the worn one, which goes back");
 			CheckWearing(body, baseVolume, "SF_FieldHelmet_Mk1", "SF_CargoPack_Mk5");
 
-			Bodies.Move(own, worn, "SteelPlate", 2);
-			Bodies.Move(own, worn, "SF_FieldBoots_Mk2", 2);
+			Check(Bodies.Move(own, worn, "SteelPlate", 2) && Bodies.Count(worn, "SteelPlate") == 2, "two steel plates move in");
+			Check(Bodies.Move(own, worn, "SF_FieldBoots_Mk2", 2) && Bodies.Count(worn, "SF_FieldBoots_Mk2") == 2, "two boots move in");
 			yield return 15;
 			Check(Bodies.Count(worn, "SteelPlate") == 0 && Bodies.Count(own, "SteelPlate") == 2, "steel plates aren't gear and go back");
 			Check(Bodies.Count(worn, "SF_FieldBoots_Mk2") == 1 && Bodies.Count(own, "SF_FieldBoots_Mk2") == 1, "one of two boots is worn, the other goes back");
@@ -213,7 +213,8 @@ namespace Spacefarer.Scenarios
 			loadout.Equip(catalog.Part("SF_FieldHelmet_Mk3"));
 			loadout.Equip(catalog.Part("SF_FieldBoots_Mk3"));
 			var levers = Levers.From(GearStats.Sum(catalog, loadout, null), new SpacefarerSettings(), 100f);
-			Check(Bodies.Buffs(next).All(p => p.Value.Level == levers.BuffLevels[(int)p.Key]), "and its buff levels follow them");
+			var buffs = Bodies.Buffs(next);
+			Check(buffs.Count == BuffTables.Count && buffs.All(p => p.Value.Level == levers.BuffLevels[(int)p.Key]), "and all five buff levels follow them");
 		}
 
 		public override void Cleanup()

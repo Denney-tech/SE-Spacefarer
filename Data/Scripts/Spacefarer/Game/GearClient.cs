@@ -15,6 +15,7 @@ namespace Spacefarer.Game
 	internal sealed class GearClient
 	{
 		private const int CheckTicks = 10;
+		private const int ToolTicks = 30;
 		private const string TypePrefix = "MyObjectBuilder_";
 
 		private readonly Dictionary<long, WornBody> m_bodies = new Dictionary<long, WornBody>();
@@ -72,7 +73,7 @@ namespace Spacefarer.Game
 				var body = pair.Value;
 				if (body.Character.MarkedForClose || body.Character.IsDead)
 					m_gone.Add(pair.Key);
-				else if (body.Dirty)
+				else if (body.Dirty || (m_tick % ToolTicks == 0 && GearServer.ToolInHand(body.Character) != body.Tool))
 					Carry(body);
 			}
 
@@ -93,7 +94,8 @@ namespace Spacefarer.Game
 			m_bodies[character.EntityId] = body;
 		}
 
-		/// <summary>Carry from what the body wears, read the way the server reads it (the server moves the rest out).</summary>
+		/// <summary>Carry from what the body wears and the tool in hand, read the way the server reads them (the server moves
+		/// the rest out).</summary>
 		private void Carry(WornBody body)
 		{
 			body.Dirty = false;
@@ -111,7 +113,8 @@ namespace Spacefarer.Game
 
 			m_returns.Clear();
 			body.Loadout = EquipmentRules.Reconcile(SpacefarerSession.Catalog, m_equipment, body.Loadout, m_returns);
-			var levers = Levers.From(GearStats.Sum(SpacefarerSession.Catalog, body.Loadout, null), SpacefarerSession.Settings, BuffTables.For(BuffKind.MaxHealth).Neutral);
+			body.Tool = GearServer.ToolInHand(body.Character);
+			var levers = Levers.From(GearStats.Sum(SpacefarerSession.Catalog, body.Loadout, body.Tool), SpacefarerSession.Settings, BuffTables.For(BuffKind.MaxHealth).Neutral);
 			GearCarry.Apply(body.Character, levers.CarryMultiplier);
 		}
 
