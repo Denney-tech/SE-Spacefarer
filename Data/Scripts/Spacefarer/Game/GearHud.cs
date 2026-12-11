@@ -94,10 +94,11 @@ namespace Spacefarer.Game
 			HudMain.EnableCursor = m_window.Visible;
 		}
 
-		/// <summary>The server's sheet for this player.</summary>
+		/// <summary>The server's sheet for this player; one that arrives after the body died is dropped, so it can't
+		/// bring back what the dead body wore.</summary>
 		public void OnSheet(GearSheet sheet)
 		{
-			if (Ready)
+			if (Ready && Alive(Me()))
 				m_window.ShowSheet(sheet);
 		}
 
@@ -127,6 +128,16 @@ namespace Spacefarer.Game
 		private static ControlHandle[] DefaultCombo()
 		{
 			return new[] { new ControlHandle(MyKeys.Control), new ControlHandle(MyKeys.Alt), new ControlHandle(MyKeys.I) };
+		}
+
+		private static IMyCharacter Me()
+		{
+			return MyAPIGateway.Session.Player == null ? null : MyAPIGateway.Session.Player.Character;
+		}
+
+		private static bool Alive(IMyCharacter character)
+		{
+			return character != null && !character.IsDead;
 		}
 
 		private static string TypeName(string typeId)
@@ -186,8 +197,8 @@ namespace Spacefarer.Game
 		/// </summary>
 		private void Refresh()
 		{
-			var me = MyAPIGateway.Session.Player == null ? null : MyAPIGateway.Session.Player.Character;
-			if (me == null || me.IsDead)
+			var me = Me();
+			if (!Alive(me))
 			{
 				m_window.ShowCarried(null);
 				if (m_seen != string.Empty)

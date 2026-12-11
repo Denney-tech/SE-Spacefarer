@@ -150,6 +150,8 @@ namespace Spacefarer.Harness
 			Check.That(on.Contains("Health +10 HP\n") || on.EndsWith("Health +10 HP"), "the set bonus counts");
 			var off = GearReport.Text(catalog, loadout, levers, false);
 			Check.That(off.Contains("Move speed +4% (no effect: the world's Survival Buffs option is off)"), "buff stats are labelled with the option off");
+			Check.That(off.Contains("Health +10 HP (no effect: the world's Survival Buffs option is off)"), "so is health, which reaches a player through the MaxHealth buff");
+			Check.That(!off.Split('\n').Any(l => l.Contains("Carry") && l.Contains("(")), "carry, which the mod applies itself, is not");
 			var none = GearReport.Text(catalog, new Loadout(), Levers.From(new StatSheet(), new SpacefarerSettings(), 100f), true);
 			Check.Equal("Worn: nothing\nStats: none", none, "nothing worn");
 		}
