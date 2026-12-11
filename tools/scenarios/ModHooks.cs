@@ -1,0 +1,70 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using Sandbox.Game.World;
+
+namespace Spacefarer.Scenarios
+{
+	/// <summary>
+	/// The loaded mod, reached by reflection: the game compiles the mod into its own assembly, so the scenarios can't
+	/// name its types. Used to change a world setting for one scenario and to run a chat command for a stand-in body,
+	/// which has no player to type it.
+	/// </summary>
+	internal static class ModHooks
+	{
+		private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+
+		/// <summary>Sets the world setting <c>GearOnDeath</c> ("Drop" or "Keep") in the running mod.</summary>
+		public static void SetGearOnDeath(string mode)
+		{
+			var settings = SessionType().GetProperty("Settings", Any).GetValue(null);
+			var field = settings.GetType().GetField("GearOnDeath");
+			field.SetValue(settings, Enum.Parse(field.FieldType, mode));
+		}
+
+		/// <summary>
+		/// Runs <c>/sf wear</c> or <c>/sf remove</c> (<paramref name="verb"/> "Wear" or "Remove") for the body with
+		/// <paramref name="entityId"/>, as the server does for its player, and returns the reply.
+		/// </summary>
+		public static string Command(long entityId, string verb, string text)
+		{
+			var server = Server();
+			var bodies = (IDictionary)server.GetType().GetField("m_bodies", Any).GetValue(server);
+			var body = bodies[entityId];
+			if (body == null)
+				return "(the mod doesn't track this body)";
+			var notes = new List<string>();
+			var method = server.GetType().GetMethod(verb, Any);
+			var args = verb == "Wear" ? new object[] { body, text, notes } : new object[] { body, text };
+			var reply = (string)method.Invoke(server, args);
+			notes.Add(reply);
+			return string.Join(" / ", notes);
+		}
+
+		/// <summary>True when the mod tracks the body with <paramref name="entityId"/>.</summary>
+		public static bool Tracks(long entityId)
+		{
+			var server = Server();
+			return ((IDictionary)server.GetType().GetField("m_bodies", Any).GetValue(server)).Contains(entityId);
+		}
+
+		private static object Server()
+		{
+			var session = MySession.Static.GetComponent(SessionType());
+			return session.GetType().GetField("m_server", Any).GetValue(session);
+		}
+
+		private static Type SessionType()
+		{
+			foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+			{
+				var type = assembly.GetType("Spacefarer.Game.SpacefarerSession", false);
+				if (type != null)
+					return type;
+			}
+
+			throw new InvalidOperationException("the Spacefarer mod isn't loaded");
+		}
+	}
+}

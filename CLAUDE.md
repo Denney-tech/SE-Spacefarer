@@ -27,6 +27,7 @@ dotnet build Plugin\SpacefarerPlugin.sln -c Release                             
 CA1016 (assembly version) on the MDK2 project is expected. When game-facing behaviour changes, also run the scenarios
 inside the real dedicated server (no game may be running; a few minutes):
 `pwsh -File tools\scenarios\Run-Scenarios.ps1 [-Only NAME] [-Keep]` (exit code = failed scenarios, 100 = run failed).
+The game compiles the mod into its own assembly, so scenarios reach it by reflection (`tools/scenarios/ModHooks.cs`).
 
 ## Rules
 - **The mod must work without the plugins** (user, 2026-12-10): it uses only the levers a mod has, still tracks every

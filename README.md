@@ -4,7 +4,7 @@ A Space Engineers 1 mod, with optional client and server plugins, that adds RPG-
 modular gear: helmet, suit, armour, gloves, boots and pack as separate parts you equip and upgrade, each changing
 your stats and your look.
 
-Early development: nothing is playable yet.
+Early development: gear can be crafted and worn; looks, the gear screen and the plugins come later.
 
 ## Mod and plugins
 
@@ -21,9 +21,21 @@ Hired Hands (crew for hire) will dress its crew in Spacefarer gear once this mod
 - **Six starter lines,** Mk1 to Mk5: Field Helmet, Field Suit, Work Gloves, Field Boots, Plate Carrier and Cargo
   Pack, all in the Field kit set (bonuses at 2, 4 and 6 pieces). Mk1 and Mk2 are made in the Basic Assembler, every
   level in the Large Assembler; each level is made from the one below plus materials. Item descriptions list the
-  stats and mark those that need the plugins. Wearing them comes next; for now they are items only.
+  stats and mark those that need the plugins.
 - **The game's Survival Buffs now come from gear.** Spacefarer replaces their tables, so nobody gains buffs from
   time alive any more; a character without gear keeps the game's base values.
+
+## Wearing gear
+
+- **Your equipment inventory** sits beside your own in the inventory screen. Drag a part into it to wear it, and back
+  out to take it off. Putting in a second part for a slot swaps them: the old one goes back to your inventory, and so
+  does anything that isn't gear. When your inventory is full, they drop beside you instead.
+- **Chat commands** do the same: `/sf gear` shows what you wear and your stats, `/sf wear <part>` wears a part from
+  your inventory (any unique part of its name), `/sf remove <slot or part>` takes one off, `/sf` lists them.
+- **Tool parts** (welder, grinder, drill, weapon) count only while that tool is in your hands.
+- **Worn gear weighs nothing** on your body; its stats are the cost.
+- **The world's Survival Buffs option must be on** for health, movement, welding, grinding and oxygen stats. With it
+  off, `/sf gear` marks them as having no effect, and admins are told when they spawn.
 
 ## World settings
 
@@ -31,7 +43,7 @@ Hired Hands (crew for hire) will dress its crew in Spacefarer gear once this mod
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `GearOnDeath` | `Drop` | `Drop`: worn gear goes into the body's inventory. `Keep`: it stays with the player. |
+| `GearOnDeath` | `Drop` | `Drop`: worn gear drops in its own bag beside the body. `Keep`: it stays with the player and is worn again by the next body. |
 | `SkinMemoryHours` | 24 | Real hours a verified Steam skin counts as owned without being verified again. |
 | `ArmourCapPercent` | 75 | The most any armour stat can reduce damage. |
 
