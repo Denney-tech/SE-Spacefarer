@@ -89,9 +89,10 @@ namespace Spacefarer.Scenarios
 				"the screen's Wear names a part by id, exactly, beside its other levels");
 			var sheet = ModHooks.Sheet(body.EntityId).Split('\n');
 			Log("sheet: " + string.Join(" | ", sheet));
-			Check(sheet.Length > 12 && sheet[2] == "SF_FieldHelmet_Mk3" && sheet[5] == "SF_FieldBoots_Mk2" && sheet[7] == "SF_CargoPack_Mk5" && sheet[3].Length == 0,
+			Check(sheet.Length > 13 && sheet[3] == "SF_FieldHelmet_Mk3" && sheet[6] == "SF_FieldBoots_Mk2" && sheet[8] == "SF_CargoPack_Mk5" && sheet[4].Length == 0,
 				"the sheet lists what is worn, slot by slot, with stat lines after");
 			Check(sheet[0] == "1", "and says the buff stats work (Survival Buffs on, a player's body)");
+			Check(sheet[1] == body.EntityId.ToString(System.Globalization.CultureInfo.InvariantCulture), "and names the body it describes");
 			yield return 15;
 			CheckWearing(body, baseVolume, "SF_FieldHelmet_Mk3", "SF_CargoPack_Mk5", "SF_FieldBoots_Mk2");
 

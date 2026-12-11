@@ -61,7 +61,7 @@ namespace Spacefarer.Game
 
 		private static GearSheet SheetOf(WornBody body)
 		{
-			return GearSheet.From(body.Loadout, body.Levers, HasBuffs(body));
+			return GearSheet.From(body.Character.EntityId, body.Loadout, body.Levers, HasBuffs(body));
 		}
 
 		/// <summary>The player's tracked body with its parts restored and checked, or null and <paramref name="problem"/>.</summary>

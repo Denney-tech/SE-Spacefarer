@@ -113,6 +113,18 @@ namespace Spacefarer.Harness
 			Check.Equal(null, PartMatch.Find(clash, new[] { "Other_Mk1" }, "Cap_Mk1", out error), "an id not carried never falls to a name that reads the same");
 			Check.Equal("no Helmet Mk1", error, "and names the part the id means");
 			Check.Equal("Cap_Mk1", Id(PartMatch.Find(clash, both, "helmet mk1", out error)), "a whole name still finds its part");
+
+			// Two ids that read the same once underscores go: A_B_Mk1 and AB_Mk1.
+			var underXml = new GearCatalogXml();
+			underXml.Lines.Add(GearChecks.Line("A_B", "Helmet", 1, "Health", 1f));
+			underXml.Lines.Add(GearChecks.Line("AB", "Boots", 1, "Health", 1f));
+			var under = GearCatalog.Build(underXml, errors);
+			var pair = new[] { "A_B_Mk1", "AB_Mk1" };
+			Check.Equal("AB_Mk1", Id(PartMatch.Find(under, new[] { "AB_Mk1" }, "AB_Mk1", out error)), "the literal id wins over one that reads the same");
+			Check.Equal("A_B_Mk1", Id(PartMatch.Find(under, pair, "A_B_Mk1", out error)), "each literal id finds its own part");
+			Check.Equal("AB_Mk1", Id(PartMatch.Find(under, pair, "AB_Mk1", out error)), "both ways");
+			Check.Equal(null, PartMatch.Find(under, pair, "ab mk1", out error), "loose text that reads as both is ambiguous");
+			Check.That(error != null && error.Contains("matches"), "and says so (" + error + ")");
 		}
 
 		public static void Messages()

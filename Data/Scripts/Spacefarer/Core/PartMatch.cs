@@ -25,8 +25,10 @@ namespace Spacefarer.Core
 				return null;
 			}
 
-			// A whole id first, even where another line's name reads the same: the gear screen sends ids.
-			var byId = catalog.Parts.FirstOrDefault(p => Squash(p.Id) == wanted);
+			// A whole id first, even where another line's name reads the same: the literal id (the gear screen sends ids),
+			// else an id typed loosely when only one part's id reads that way (A_B_Mk1 and AB_Mk1 both read "abmk1").
+			var loose = catalog.Parts.Where(p => Squash(p.Id) == wanted).Take(2).ToList();
+			var byId = catalog.Part(text.Trim()) ?? (loose.Count == 1 ? loose[0] : null);
 			if (byId != null)
 			{
 				if (parts.Contains(byId))

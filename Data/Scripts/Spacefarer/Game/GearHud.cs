@@ -86,8 +86,9 @@ namespace Spacefarer.Game
 				return;
 			}
 
-			// Binds change only in Rich HUD's settings: while it is open, save any change within a second, while Rich HUD
-			// is still up, so a reset of Rich HUD can't lose it; and once more as it closes.
+			// Binds change only in Rich HUD's settings: while they are open, save any change every 60 updates (about a
+			// second at full speed) while Rich HUD is still up, and once more as they close. A Rich HUD reset can still lose
+			// an edit made since the last save.
 			var settings = RichHudTerminal.Open;
 			if ((settings && ++m_bindTick % BindTicks == 0) || (m_settingsOpen && !settings))
 				SaveBinds();
@@ -113,11 +114,13 @@ namespace Spacefarer.Game
 			HudMain.EnableCursor = m_window.Visible;
 		}
 
-		/// <summary>The server's sheet for this player; one that arrives after the body died is dropped, so it can't
-		/// bring back what the dead body wore.</summary>
+		/// <summary>The server's sheet for this player. One that arrives after the body died, or that describes another
+		/// body (a late reply for the body before a respawn), is dropped, so it can't show gear this body doesn't wear.
+		/// A sheet naming no body only says why there is nothing to show.</summary>
 		public void OnSheet(GearSheet sheet)
 		{
-			if (Ready && Alive(Me()))
+			var me = Me();
+			if (Ready && sheet != null && Alive(me) && (sheet.BodyId == 0 || sheet.BodyId == me.EntityId))
 				m_window.ShowSheet(sheet);
 		}
 
