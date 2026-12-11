@@ -42,6 +42,17 @@ namespace Spacefarer.Scenarios
 			return string.Join(" / ", notes);
 		}
 
+		/// <summary>The gear screen's sheet for the body with <paramref name="entityId"/>, as the server would send it.</summary>
+		public static string Sheet(long entityId)
+		{
+			var server = Server();
+			var body = ((IDictionary)server.GetType().GetField("m_bodies", Any).GetValue(server))[entityId];
+			if (body == null)
+				return "(the mod doesn't track this body)";
+			var sheet = server.GetType().GetMethod("SheetOf", Any).Invoke(null, new[] { body });
+			return (string)sheet.GetType().GetMethod("Encode").Invoke(sheet, null);
+		}
+
 		/// <summary>True when the mod tracks the body with <paramref name="entityId"/>.</summary>
 		public static bool Tracks(long entityId)
 		{

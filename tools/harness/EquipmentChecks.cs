@@ -69,6 +69,7 @@ namespace Spacefarer.Harness
 			Check.That(GearCommand.TryParse("/sf remove helmet", out command) && command.Kind == GearCommandKind.Remove && command.Argument == "helmet", "remove takes a slot");
 			Check.That(GearCommand.TryParse("/sf wear", out command) && command.Kind == GearCommandKind.Help && command.Error.Contains("needs a part"), "wear without a part explains");
 			Check.That(GearCommand.TryParse("/sf dance", out command) && command.Kind == GearCommandKind.Help && command.Error.Contains("unknown command"), "an unknown command explains");
+			Check.That(GearCommand.TryParse("/sf sheet", out command) && command.Kind == GearCommandKind.Help && command.Error != null, "the screen's sheet request can't be typed");
 
 			Check.Section("PartMatch");
 			var catalog = GearChecks.Shipped();
@@ -83,6 +84,47 @@ namespace Spacefarer.Harness
 			Check.Equal(null, PartMatch.Find(catalog, helmets, "boots", out error), "no boots carried");
 			Check.That(error != null && error.StartsWith("no part matching"), "says so (" + error + ")");
 			Check.Equal(null, PartMatch.Find(catalog, helmets, "steel", out error), "non-gear items never match");
+
+			var tenXml = new GearCatalogXml();
+			tenXml.Lines.Add(GearChecks.Line("Cap", "Helmet", 10, "Health", 1f));
+			var errors = new List<string>();
+			var ten = GearCatalog.Build(tenXml, errors);
+			Check.Equal(0, errors.Count, "a ten-level line builds (" + string.Join("; ", errors) + ")");
+			var onlyTen = new[] { "Cap_Mk10" };
+			Check.Equal(null, PartMatch.Find(ten, onlyTen, "Cap_Mk1", out error), "a whole id means that part, never a carried Mk10 that contains it");
+			Check.Equal("no Cap Mk1", error, "and says it isn't there");
+			Check.Equal(null, PartMatch.Find(ten, onlyTen, "cap mk1", out error), "so does a whole name typed in chat");
+			Check.Equal("Cap_Mk10", Id(PartMatch.Find(ten, onlyTen, "Cap_Mk10", out error)), "the Mk10 by its own id");
+			Check.Equal("Cap_Mk1", Id(PartMatch.Find(ten, new[] { "Cap_Mk1", "Cap_Mk10" }, "Cap_Mk1", out error)), "Mk1 beside Mk10");
+			Check.Equal("Cap_Mk10", Id(PartMatch.Find(ten, onlyTen, "cap", out error)), "a part of a name still matches the one carried");
+
+			// One line's id reads as another line's name: Cap_Mk1 (named Helmet Mk1) and Other_Mk1 (named Cap Mk1).
+			var clashXml = new GearCatalogXml();
+			var cap = GearChecks.Line("Cap", "Helmet", 1, "Health", 1f);
+			cap.Name = "Helmet";
+			var other = GearChecks.Line("Other", "Boots", 1, "Health", 1f);
+			other.Name = "Cap";
+			clashXml.Lines.Add(cap);
+			clashXml.Lines.Add(other);
+			var clash = GearCatalog.Build(clashXml, errors);
+			var both = new[] { "Cap_Mk1", "Other_Mk1" };
+			Check.Equal("Cap_Mk1", Id(PartMatch.Find(clash, both, "Cap_Mk1", out error)), "an id wins over another line's name");
+			Check.Equal("Other_Mk1", Id(PartMatch.Find(clash, both, "Other_Mk1", out error)), "the other part by its own id");
+			Check.Equal(null, PartMatch.Find(clash, new[] { "Other_Mk1" }, "Cap_Mk1", out error), "an id not carried never falls to a name that reads the same");
+			Check.Equal("no Helmet Mk1", error, "and names the part the id means");
+			Check.Equal("Cap_Mk1", Id(PartMatch.Find(clash, both, "helmet mk1", out error)), "a whole name still finds its part");
+
+			// Two ids that read the same once underscores go: A_B_Mk1 and AB_Mk1.
+			var underXml = new GearCatalogXml();
+			underXml.Lines.Add(GearChecks.Line("A_B", "Helmet", 1, "Health", 1f));
+			underXml.Lines.Add(GearChecks.Line("AB", "Boots", 1, "Health", 1f));
+			var under = GearCatalog.Build(underXml, errors);
+			var pair = new[] { "A_B_Mk1", "AB_Mk1" };
+			Check.Equal("AB_Mk1", Id(PartMatch.Find(under, new[] { "AB_Mk1" }, "AB_Mk1", out error)), "the literal id wins over one that reads the same");
+			Check.Equal("A_B_Mk1", Id(PartMatch.Find(under, pair, "A_B_Mk1", out error)), "each literal id finds its own part");
+			Check.Equal("AB_Mk1", Id(PartMatch.Find(under, pair, "AB_Mk1", out error)), "both ways");
+			Check.Equal(null, PartMatch.Find(under, pair, "ab mk1", out error), "loose text that reads as both is ambiguous");
+			Check.That(error != null && error.Contains("matches"), "and says so (" + error + ")");
 		}
 
 		public static void Messages()
@@ -91,13 +133,27 @@ namespace Spacefarer.Harness
 			string error;
 			var command = GearMessages.ReadRequest(GearMessages.Request(new GearCommand { Kind = GearCommandKind.Wear, Argument = "Field Helmet Mk2" }), out error);
 			Check.That(command != null && command.Kind == GearCommandKind.Wear && command.Argument == "Field Helmet Mk2" && error == null, "a command round-trips");
-			Check.Equal("line one\nline two", GearMessages.ReadReply(GearMessages.Reply("line one\nline two"), out error), "a reply round-trips");
+			GearSheet sheet;
+			Check.Equal("line one\nline two", GearMessages.ReadReply(GearMessages.Reply("line one\nline two"), out sheet, out error), "a reply round-trips");
+			Check.That(sheet == null && error == null, "as text, not a sheet");
+			var sent = new GearSheet { HasBuffs = true };
+			sent.Worn[(int)GearSlot.Boots] = "SF_FieldBoots_Mk2";
+			sent.Stats.Add("Move speed +4%");
+			Check.Equal(null, GearMessages.ReadReply(GearMessages.SheetReply(sent), out sheet, out error), "a sheet reply has no text");
+			Check.That(sheet != null && sheet.HasBuffs && sheet.Worn[(int)GearSlot.Boots] == "SF_FieldBoots_Mk2" && sheet.Stats.Count == 1 && error == null, "and its sheet round-trips");
+			Check.Equal(null, GearMessages.ReadReply(Encoding.UTF8.GetBytes("SF" + ModInfo.ProtocolVersion + "\nS\nbroken"), out sheet, out error), "a broken sheet isn't read");
+			Check.That(sheet == null && error == "unreadable reply", "and says so (" + error + ")");
+			Check.Equal(null, GearMessages.ReadReply(Encoding.UTF8.GetBytes("SF" + ModInfo.ProtocolVersion + "\nQ\nx"), out sheet, out error), "an unknown reply kind isn't read");
+			Check.Equal(null, GearMessages.ReadReply(Encoding.UTF8.GetBytes("SF1\nhello"), out sheet, out error), "a protocol 1 reply isn't read");
+			Check.That(error != null && error.Contains("versions differ"), "and says why (" + error + ")");
+			var ask = GearMessages.ReadRequest(GearMessages.Request(GearScreenModel.Sheet()), out error);
+			Check.That(ask != null && ask.Kind == GearCommandKind.Sheet, "the screen's sheet request round-trips");
 			Check.Equal(null, GearMessages.ReadRequest(Encoding.UTF8.GetBytes("SF999\nWear\nx"), out error), "another protocol version isn't read");
 			Check.That(error != null && error.Contains("versions differ"), "and says why (" + error + ")");
 			Check.Equal(null, GearMessages.ReadRequest(Encoding.UTF8.GetBytes("hello"), out error), "garbage isn't read");
 			Check.Equal(null, GearMessages.ReadRequest(GearMessages.Reply("Dance"), out error), "a reply isn't a command");
 			Check.Equal(null, GearMessages.ReadRequest(Encoding.UTF8.GetBytes("SF" + ModInfo.ProtocolVersion + "\n99\nx"), out error), "an undefined command number isn't read");
-			Check.Equal(null, GearMessages.ReadReply(null, out error), "no data isn't a reply");
+			Check.Equal(null, GearMessages.ReadReply(null, out sheet, out error), "no data isn't a reply");
 		}
 
 		public static void Records()
@@ -135,6 +191,8 @@ namespace Spacefarer.Harness
 			Check.That(on.Contains("Health +10 HP\n") || on.EndsWith("Health +10 HP"), "the set bonus counts");
 			var off = GearReport.Text(catalog, loadout, levers, false);
 			Check.That(off.Contains("Move speed +4% (no effect: the world's Survival Buffs option is off)"), "buff stats are labelled with the option off");
+			Check.That(off.Contains("Health +10 HP (no effect: the world's Survival Buffs option is off)"), "so is health, which reaches a player through the MaxHealth buff");
+			Check.That(!off.Split('\n').Any(l => l.Contains("Carry") && l.Contains("(")), "carry, which the mod applies itself, is not");
 			var none = GearReport.Text(catalog, new Loadout(), Levers.From(new StatSheet(), new SpacefarerSettings(), 100f), true);
 			Check.Equal("Worn: nothing\nStats: none", none, "nothing worn");
 		}

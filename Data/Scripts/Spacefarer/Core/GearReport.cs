@@ -5,6 +5,8 @@ namespace Spacefarer.Core
 	/// <summary>The text of <c>/sf gear</c>: what a character wears and what its stats do.</summary>
 	public static class GearReport
 	{
+		private const string BuffsOff = "no effect: the world's Survival Buffs option is off";
+
 		/// <summary>
 		/// What <paramref name="loadout"/> wears, slot by slot, then the body's stats (<paramref name="levers"/>, tools in hand
 		/// left out) and each worn tool's stats. <paramref name="hasBuffs"/> is false when the world's Survival Buffs option
@@ -52,13 +54,18 @@ namespace Spacefarer.Core
 			return text.ToString();
 		}
 
-		/// <summary>Why <paramref name="stat"/> changes nothing on a player's body, or empty.</summary>
+		/// <summary>
+		/// Why <paramref name="stat"/> changes nothing on a player's body, or empty. Health counts as a mod stat (bots take it
+		/// directly), but a player's comes through the MaxHealth buff, so it needs the buffs like the buff stats.
+		/// </summary>
 		public static string Note(GearStat stat, bool hasBuffs)
 		{
 			var info = StatInfo.For(stat);
+			if (stat == GearStat.Health && !hasBuffs)
+				return BuffsOff;
 			if (info.HasEffect(hasBuffs, true, false, false))
 				return string.Empty;
-			return info.Need == StatNeed.ModOnBuffBodies ? "no effect: the world's Survival Buffs option is off" : StatText.PlayerNeedNote(stat);
+			return info.Need == StatNeed.ModOnBuffBodies ? BuffsOff : StatText.PlayerNeedNote(stat);
 		}
 
 		private static string Inline(StatSheet sheet, bool hasBuffs)

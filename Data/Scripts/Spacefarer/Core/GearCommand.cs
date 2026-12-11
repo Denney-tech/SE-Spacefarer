@@ -16,19 +16,22 @@ namespace Spacefarer.Core
 
 		/// <summary>Take a part off, by slot or by name.</summary>
 		Remove,
+
+		/// <summary>The gear screen asks for the server's <see cref="GearSheet"/>; never typed.</summary>
+		Sheet,
 	}
 
-	/// <summary>A chat command (plan, "Gear screen and controls": chat commands until the gear screen).</summary>
+	/// <summary>A chat command, or a request from the gear screen (plan, "Gear screen and controls").</summary>
 	public sealed class GearCommand
 	{
 		/// <summary>What players type first.</summary>
 		public const string Prefix = "/sf";
 
 		/// <summary>The help text the client shows.</summary>
-		public const string Usage = "/sf gear: what you wear and its stats\n"
+		public const string Usage = "/sf gear: the gear screen (Ctrl+Alt+I, with Rich HUD), else what you wear and its stats\n"
 			+ "/sf wear <part>: wear a part from your inventory (name or id, any unique part of it)\n"
 			+ "/sf remove <slot or part>: take a part off\n"
-			+ "Or drag parts into the equipment inventory in your inventory screen.";
+			+ "Or drag parts into the equipment inventory in your inventory screen. The screen's key is in Rich HUD's settings (F2).";
 
 		public GearCommandKind Kind;
 

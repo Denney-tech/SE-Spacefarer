@@ -7,6 +7,6 @@ namespace Spacefarer.Core
 		public const string Name = "Spacefarer";
 
 		/// <summary>The protocol version the mod and its plugins must agree on.</summary>
-		public const int ProtocolVersion = 1;
+		public const int ProtocolVersion = 2;
 	}
 }

@@ -9,8 +9,9 @@ namespace Spacefarer.Game
 {
 	/// <summary>
 	/// A client's side of wearing gear: gives the players' bodies it sees their equipment inventory, so the server's
-	/// inventory binds to it, sets carry from what they wear, and sends the chat commands. A machine that is also the
-	/// server (single player, a hosted game) leaves bodies to <see cref="GearServer"/>.
+	/// inventory binds to it, sets carry from what they wear, sends the chat commands, and runs the gear screen
+	/// (<see cref="GearHud"/>). A machine that is also the server (single player, a hosted game) leaves bodies to
+	/// <see cref="GearServer"/> and calls it directly.
 	/// </summary>
 	internal sealed class GearClient
 	{
@@ -24,26 +25,36 @@ namespace Spacefarer.Game
 		private readonly List<EquipmentReturn> m_returns = new List<EquipmentReturn>();
 		private readonly List<long> m_gone = new List<long>();
 		private readonly GearServer m_server;
+		private readonly GearHud m_hud;
 		private int m_tick;
 
 		/// <param name="server">The server on this machine, or null on a client of a remote server.</param>
 		public GearClient(GearServer server)
 		{
 			m_server = server;
+			m_hud = new GearHud(Send);
 		}
 
-		/// <summary>Shows a reply from the server.</summary>
-		public static void Receive(byte[] data)
+		/// <summary>A reply from the server: a sheet goes to the gear screen, text to chat (and the open screen).</summary>
+		public void Receive(byte[] data)
 		{
 			string error;
-			var text = GearMessages.ReadReply(data, out error);
-			GearChat.Show(text ?? error);
+			GearSheet sheet;
+			var text = GearMessages.ReadReply(data, out sheet, out error);
+			if (sheet != null)
+			{
+				m_hud.OnSheet(sheet);
+				return;
+			}
+
+			Show(text ?? error);
 		}
 
 		/// <summary>Starts listening. Called from BeforeStart.</summary>
 		public void Start()
 		{
 			MyAPIGateway.Utilities.MessageEnteredSender += OnChat;
+			m_hud.Start();
 			if (m_server != null)
 				return;
 			var characters = new HashSet<IMyEntity>();
@@ -57,14 +68,16 @@ namespace Spacefarer.Game
 		public void Unload()
 		{
 			MyAPIGateway.Utilities.MessageEnteredSender -= OnChat;
+			m_hud.Unload();
 			if (MyAPIGateway.Entities != null)
 				MyAPIGateway.Entities.OnEntityAdd -= OnEntityAdd;
 			m_bodies.Clear();
 		}
 
-		/// <summary>Sets carry on changed bodies. Called every tick.</summary>
+		/// <summary>Runs the gear screen and sets carry on changed bodies. Called every tick.</summary>
 		public void Update()
 		{
+			m_hud.Update();
 			if (m_server != null || ++m_tick % CheckTicks != 0)
 				return;
 			m_gone.Clear();
@@ -137,10 +150,30 @@ namespace Spacefarer.Game
 				return;
 			}
 
-			if (m_server != null)
-				GearChat.Show(m_server.Handle(MyAPIGateway.Multiplayer.MyId, command));
-			else
+			if (command.Kind == GearCommandKind.Gear && m_hud.Ready)
+			{
+				m_hud.Open();
+				return;
+			}
+
+			Send(command);
+		}
+
+		/// <summary>Sends <paramref name="command"/> to the server, or hands it to the server on this machine.</summary>
+		private void Send(GearCommand command)
+		{
+			if (m_server == null)
 				MyAPIGateway.Multiplayer.SendMessageToServer(GearMessages.Channel, GearMessages.Request(command));
+			else if (command.Kind == GearCommandKind.Sheet)
+				m_hud.OnSheet(m_server.Sheet(MyAPIGateway.Multiplayer.MyId));
+			else
+				Show(m_server.Handle(MyAPIGateway.Multiplayer.MyId, command));
+		}
+
+		private void Show(string text)
+		{
+			GearChat.Show(text);
+			m_hud.OnText(text);
 		}
 	}
 }

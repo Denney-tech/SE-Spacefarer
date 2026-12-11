@@ -121,7 +121,7 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
 
 ### Gear screen and controls
 - A Rich HUD window (Rich HUD Master as a dependency, as in Hired Hands): slots, worn parts, the stat sheet with
-  plugin labels, equip and unequip from the inventory. Chat commands as a fallback.
+  plugin labels, equip and unequip from the inventory. Chat commands as a fallback. Built in phase 2b (below).
 
 ### API for other mods
 - ModAPI messages on a published channel: give a part to a character, equip it, read a character's stat sheet.
@@ -155,6 +155,18 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      the inventory screen, carry shown on the client), tool stats in hand (no tool parts exist yet), chat commands
      through a real player.
    - **2b:** the Rich HUD gear screen on the same server requests.
+   - **2b built** (2026-12-11): Rich HUD client 1.3.0.0 vendored unchanged in `Data/Scripts/Spacefarer/RichHud/`
+     (as in Hired Hands); Rich HUD Master (Workshop 1965654081) becomes a required mod when published. The window
+     (`Game/GearWindow`, run by `Game/GearHud`) opens on a Rich HUD bind, default **Ctrl+Alt+I** (user), or on
+     `/sf gear` (user: opens the window while Rich HUD runs, chat text otherwise). It lists each slot with Remove,
+     the carried parts with Wear (`Core/GearScreenModel`, 8 a page), the body's stats, and a clicked part's own
+     stats. Carried parts are read on the client from the body's synced inventory; worn parts and stats come from
+     the server as a `Core/GearSheet` (protocol 2 adds a reply kind), because only the server has the world's
+     settings and the body's buffs. The client asks again when its synced equipment inventory or the tool in hand
+     changes, and after each button. Buttons send the same Wear and Remove commands as chat, by part id and slot.
+   - **Untested until the user plays it:** everything drawn (scenarios run a dedicated server without a HUD), the
+     key bind and `Binds.xml`, the screen coming back after a Rich HUD reset (it registers again), and the screen
+     on a hosted game (server calls) and on a remote client (messages).
 3. **Looks (mod):** our own texture sets per part (asset-modifier SBCs from `tools/gen`), drawn on every client and synced; attached models on bones; the
    first art from the game's own meshes and skin textures.
 4. **Offline rendering:** `dump-character` in SE Offline and the viewer, mounting the mod and plugins; render
