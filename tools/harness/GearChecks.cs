@@ -293,7 +293,7 @@ namespace Spacefarer.Harness
 				return (GearCatalogXml)new XmlSerializer(typeof(GearCatalogXml)).Deserialize(reader);
 		}
 
-		private static GearLineXml Line(string id, string slot, int levels, string stat, float perLevel)
+		internal static GearLineXml Line(string id, string slot, int levels, string stat, float perLevel)
 		{
 			return new GearLineXml
 			{

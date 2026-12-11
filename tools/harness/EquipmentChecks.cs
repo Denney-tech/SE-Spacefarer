@@ -84,6 +84,19 @@ namespace Spacefarer.Harness
 			Check.Equal(null, PartMatch.Find(catalog, helmets, "boots", out error), "no boots carried");
 			Check.That(error != null && error.StartsWith("no part matching"), "says so (" + error + ")");
 			Check.Equal(null, PartMatch.Find(catalog, helmets, "steel", out error), "non-gear items never match");
+
+			var tenXml = new GearCatalogXml();
+			tenXml.Lines.Add(GearChecks.Line("Cap", "Helmet", 10, "Health", 1f));
+			var errors = new List<string>();
+			var ten = GearCatalog.Build(tenXml, errors);
+			Check.Equal(0, errors.Count, "a ten-level line builds (" + string.Join("; ", errors) + ")");
+			var onlyTen = new[] { "Cap_Mk10" };
+			Check.Equal(null, PartMatch.Find(ten, onlyTen, "Cap_Mk1", out error), "a whole id means that part, never a carried Mk10 that contains it");
+			Check.Equal("no Cap Mk1", error, "and says it isn't there");
+			Check.Equal(null, PartMatch.Find(ten, onlyTen, "cap mk1", out error), "so does a whole name typed in chat");
+			Check.Equal("Cap_Mk10", Id(PartMatch.Find(ten, onlyTen, "Cap_Mk10", out error)), "the Mk10 by its own id");
+			Check.Equal("Cap_Mk1", Id(PartMatch.Find(ten, new[] { "Cap_Mk1", "Cap_Mk10" }, "Cap_Mk1", out error)), "Mk1 beside Mk10");
+			Check.Equal("Cap_Mk10", Id(PartMatch.Find(ten, onlyTen, "cap", out error)), "a part of a name still matches the one carried");
 		}
 
 		public static void Messages()

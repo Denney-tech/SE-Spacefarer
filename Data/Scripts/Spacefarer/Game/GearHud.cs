@@ -36,6 +36,7 @@ namespace Spacefarer.Game
 		private GearWindow m_window;
 		private string m_seen;
 		private int m_tick;
+		private bool m_settingsOpen;
 
 		/// <param name="send">Sends a command to the server, as chat would.</param>
 		public GearHud(Action<GearCommand> send)
@@ -74,6 +75,14 @@ namespace Spacefarer.Game
 		{
 			if (!Ready)
 				return;
+
+			// Binds change only in Rich HUD's settings: save them as it closes, while Rich HUD is still up, so a later reset
+			// of Rich HUD can't lose them.
+			var settings = RichHudTerminal.Open;
+			if (m_settingsOpen && !settings)
+				SaveBinds();
+			m_settingsOpen = settings;
+
 			var chat = MyAPIGateway.Gui.ChatEntryVisible;
 			if (m_screenBind.IsNewPressed && !chat)
 			{
@@ -174,6 +183,7 @@ namespace Spacefarer.Game
 			m_binds = null;
 			m_screenBind = null;
 			m_window = null;
+			m_settingsOpen = false;
 		}
 
 		private void SaveBinds()
