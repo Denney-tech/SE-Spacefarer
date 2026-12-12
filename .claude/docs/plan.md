@@ -195,6 +195,22 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
    - **Untested until the user plays it:** everything drawn in game (placement against the game's own bone poses,
      colour, first-person hiding, other players' bodies, bodies streaming in and out, a body changing model in the
      wardrobe), and the frame cost with many bodies.
+   - **3b built** (2026-12-11): `tools/gen` writes `Data/Spacefarer/Skins.xml` from the game's Steam item list (194
+     pieces; DLCs from the promo bundles, research.md), and every Helmet, Suit, Gloves and Boots line gets a part per
+     skin and level (`{Line}_{Set}_Mk{N}`, 970 parts; a skin changes no stats or costs yet). They sit in four tabs
+     ("Skinned helmets" and so on) that `Game/AssemblerTabs` adds at load to every block with `EliteTools`, rebuilding
+     its item filter so upgrades take skinned parts in. `Game/GearLooks` paints worn skins from the game's skin
+     definitions at every scan (the game re-applies wardrobe skins on its own) and gives a slot back to the wardrobe's
+     pick or the model's textures when the part comes off. `GearServer` checks a part as it is put on
+     (`Core/SkinRules`: DLC through the game's `HasDLC`, base-game skins always, others proven), renews proofs each
+     second from the skins the game applied from the wardrobe on single player and hosted games (`Core/SkinProofs`,
+     `SkinProofs.xml`), and says why a part went back. A worn part stays when its proof lapses. Each client adds an
+     ownership line to the skinned items' tooltips. Scenario `SkinnedParts` checks the catalogue, tabs and refusals on
+     a dedicated server.
+   - **Untested until the user plays it:** the painting (textures, colour, restoring the wardrobe pick, other players'
+     bodies, the game re-applying skins), the tabs in the terminal, the tooltips, and the wardrobe proof on single
+     player and a hosted game. The gear screen doesn't show when proofs lapse yet. Known gaps, all the game's own: on a
+     hosted game every joined player counts as owning every DLC, and a client can send a skin id the host owns.
 4. **Offline rendering:** the viewer and `dump-character` are built (SE Character Viewer, 2026-12-11). Left for this
    mod: mounting Spacefarer and its plugins in the viewer, and render checks for each part, once phase 3 has parts.
 5. **Steam skins as gear:** themed stats per set, set and rarity bonuses, cosmetic overrides (the parts themselves

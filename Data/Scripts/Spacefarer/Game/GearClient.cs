@@ -56,6 +56,7 @@ namespace Spacefarer.Game
 		{
 			MyAPIGateway.Utilities.MessageEnteredSender += OnChat;
 			m_hud.Start();
+			SkinTooltips.Apply(SpacefarerSession.Catalog, m_server != null);
 			if (m_server != null)
 				return;
 			var characters = new HashSet<IMyEntity>();
@@ -71,6 +72,7 @@ namespace Spacefarer.Game
 			MyAPIGateway.Utilities.MessageEnteredSender -= OnChat;
 			m_hud.Unload();
 			m_looks.Unload();
+			SkinTooltips.Remove();
 			if (MyAPIGateway.Entities != null)
 				MyAPIGateway.Entities.OnEntityAdd -= OnEntityAdd;
 			m_bodies.Clear();

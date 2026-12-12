@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Spacefarer.Core
@@ -16,6 +17,16 @@ namespace Spacefarer.Core
 		/// </summary>
 		public static Loadout Reconcile(GearCatalog catalog, IList<EquipmentItem> items, Loadout previous, List<EquipmentReturn> returns)
 		{
+			return Reconcile(catalog, items, previous, returns, null);
+		}
+
+		/// <summary>
+		/// <see cref="Reconcile(GearCatalog, IList{EquipmentItem}, Loadout, List{EquipmentReturn})"/>, where a part that
+		/// wasn't worn before also needs <paramref name="mayWear"/> (null: every part may be worn); a refused one goes back
+		/// as <see cref="ReturnReason.NotAllowed"/>. A part already worn stays, so a proof that lapses doesn't strip it.
+		/// </summary>
+		public static Loadout Reconcile(GearCatalog catalog, IList<EquipmentItem> items, Loadout previous, List<EquipmentReturn> returns, Func<GearPart, bool> mayWear)
+		{
 			var holders = new EquipmentItem[GearSlots.Count];
 			var amounts = new Dictionary<uint, float>();
 			var reasons = new Dictionary<uint, ReturnReason>();
@@ -25,6 +36,13 @@ namespace Spacefarer.Core
 				if (part == null || item.Amount < 1f)
 				{
 					Send(amounts, reasons, item, item.Amount, ReturnReason.NotGear);
+					continue;
+				}
+
+				var wasWorn = previous != null && previous[part.Slot] == part.Id;
+				if (mayWear != null && !wasWorn && !mayWear(part))
+				{
+					Send(amounts, reasons, item, item.Amount, ReturnReason.NotAllowed);
 					continue;
 				}
 

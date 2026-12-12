@@ -11,6 +11,9 @@ namespace Spacefarer.Core
 
 		/// <summary>Another part took its slot.</summary>
 		Replaced,
+
+		/// <summary>The wearer may not put it on (a skin they haven't proven they own).</summary>
+		NotAllowed,
 	}
 
 	/// <summary>Items that <see cref="EquipmentRules.Reconcile"/> sends back to the body's own inventory.</summary>

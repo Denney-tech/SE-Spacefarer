@@ -74,6 +74,38 @@ namespace Spacefarer.Scenarios
 			return result;
 		}
 
+		/// <summary>The skin id and DLC apps the mod's own catalogue gives part <paramref name="partId"/>, as
+		/// "Skin|app app", "|" for a part with no skin, or null when it has no such part.</summary>
+		public static string Skin(string partId)
+		{
+			var catalog = SessionType().GetProperty("Catalog", Any).GetValue(null);
+			var part = catalog.GetType().GetMethod("Part").Invoke(catalog, new object[] { partId });
+			if (part == null)
+				return null;
+			var skin = part.GetType().GetField("Skin").GetValue(part);
+			if (skin == null)
+				return "|";
+			var apps = (uint[])skin.GetType().GetField("DlcApps").GetValue(skin);
+			return skin.GetType().GetField("Id").GetValue(skin) + "|" + string.Join(" ", apps);
+		}
+
+		/// <summary>Remembers that <paramref name="identityId"/> proved <paramref name="skinId"/>, as the wardrobe does on
+		/// a hosted game.</summary>
+		public static void Prove(long identityId, string skinId)
+		{
+			var server = Server();
+			var proofs = server.GetType().GetField("m_proofs", Any).GetValue(server);
+			proofs.GetType().GetMethod("Renew").Invoke(proofs, new object[] { identityId, skinId, DateTime.UtcNow.Ticks, 24 });
+		}
+
+		/// <summary>Forgets every remembered skin proof, as if they had all lapsed.</summary>
+		public static void ForgetProofs()
+		{
+			var server = Server();
+			var field = server.GetType().GetField("m_proofs", Any);
+			field.SetValue(server, Activator.CreateInstance(field.FieldType));
+		}
+
 		/// <summary>True when the mod tracks the body with <paramref name="entityId"/>.</summary>
 		public static bool Tracks(long entityId)
 		{

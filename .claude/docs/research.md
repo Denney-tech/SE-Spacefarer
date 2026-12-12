@@ -222,9 +222,16 @@ Spacefarer's phase 1 (plan.md, "Phase 1 findings").
 - **Catalogue** (`Content/DataPlatform/InventoryItems.json`, `AssetModifiers.sbc`): 50 character sets, 194 pieces.
   43 full sets (Suit, Helmet, Gloves, Boots plus Rifle, Welder, Grinder, Drill skins); Assault, PartyTux, Scavenger,
   Tuxedo and VeteranMarkII without tools; Robot and Shark helmets only. Rarity by set: common 5, uncommon 10, unusual
-  8, rare 10, exceptional 17. DLC sets: Frozen (Frostbite), Scavenger (Scrap Race), Assault (Warfare 1), Shark
-  (Warfare 2), Robot (Automatons), Disco, Glamour, Miner, Soldier (Economy), Halloween, PartyTux, Veteran (2569770),
-  Tuxedo (base game); VeteranMarkII from an achievement; the rest from Unknown Signals drops or trading.
+  8, rare 10, exceptional 17. DLC sets (promo bundles `owns:APP` in that file, checked 2026-12-11; this corrects an
+  earlier list that had Frozen, Disco and Glamour): Golden (Deluxe Edition 573160), Chef, Proper, Retro, Ghillie (Style
+  Pack 1084680), Miner, Soldier (Economy 1135960), Scavenger (Scrap Race), Assault (Warfare 1), Shark (Warfare 2), Robot
+  (Automatons), Veteran, Halloween ("Ghost") and PartyTux (Anniversary 2569770), Tuxedo (every owner of the game,
+  244850); VeteranMarkII from an achievement; the rest from Unknown Signals drops or trading. Promos for apps that
+  aren't SE DLCs (546010 Keen's own, 333950 Medieval Engineers) give nothing the game's DLC call can check.
+- **The game's DLC check** (`MySessionComponentDLC.HasDLC`, ModAPI `HasDLC(appId, steamId)`): the local Steam DLC list
+  for this machine's player; on a dedicated server Steam's licence check (`GameServer.UserHasLicenseForApp`), cached per
+  client; on a hosted game it counts every joined player as owning every DLC (the game's own behaviour, so Spacefarer's
+  too).
 - **Bots:** `MyNpcAssetModifierComponent.TryAddAssetModifier` applies any set with no check, syncs and saves; it can't
   remove one (the list only grows).
 - **Offline rendering** (same day): SE Offline dumps no characters yet, but `MyModel` has bones, four indices and

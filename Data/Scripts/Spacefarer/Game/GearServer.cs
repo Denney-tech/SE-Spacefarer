@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Sandbox.Definitions;
 using Sandbox.Game;
 using Sandbox.Game.Entities;
+using Sandbox.Game.EntityComponents;
 using Sandbox.Game.Weapons;
 using Sandbox.ModAPI;
 using Spacefarer.Core;
@@ -27,8 +28,12 @@ namespace Spacefarer.Game
 		/// <summary>The kept parts in this mod's folder of the world storage.</summary>
 		public const string RecordsFile = "Worn.xml";
 
+		/// <summary>The remembered skin proofs, in the same folder.</summary>
+		public const string ProofsFile = "SkinProofs.xml";
+
 		private const int CheckTicks = 10;
 		private const int ToolTicks = 30;
+		private const int ProofTicks = 60;
 		private const string TypePrefix = "MyObjectBuilder_";
 
 		// The damage system has no way to unregister a handler, so the handler reads the live server.
@@ -43,6 +48,7 @@ namespace Spacefarer.Game
 		private readonly HashSet<long> m_warned = new HashSet<long>();
 		private WornRecords m_records = new WornRecords();
 		private bool m_recordsReadable = true;
+		private SkinProofs m_proofs = new SkinProofs();
 		private int m_tick;
 
 		/// <summary>The world's Survival Buffs option (user, 2026-12-10: gear's buff stats require it).</summary>
@@ -51,15 +57,23 @@ namespace Spacefarer.Game
 			get { return MyAPIGateway.Session.SessionSettings.EnableSurvivalBuffs; }
 		}
 
+		/// <summary>True where the game verifies Steam items, so a skin picked in the wardrobe proves ownership: single
+		/// player and hosted games. A dedicated server never does (plan, "Steam skins as gear"; its plugin is phase 6).</summary>
+		public static bool CanProveSkins
+		{
+			get { return !MyAPIGateway.Utilities.IsDedicated; }
+		}
+
 		private static GearCatalog Catalog
 		{
 			get { return SpacefarerSession.Catalog; }
 		}
 
-		/// <summary>Reads the kept parts. Called from LoadData.</summary>
+		/// <summary>Reads the kept parts and the skin proofs. Called from LoadData.</summary>
 		public void Load()
 		{
 			m_records = ReadRecords(out m_recordsReadable);
+			m_proofs = ReadProofs();
 		}
 
 		/// <summary>Takes over every body in the world and starts listening. Called from BeforeStart.</summary>
@@ -114,12 +128,25 @@ namespace Spacefarer.Game
 			{
 				Log("gear: can't write " + RecordsFile + ": " + e.Message);
 			}
+
+			try
+			{
+				m_proofs.Prune(DateTime.UtcNow.Ticks);
+				using (var writer = MyAPIGateway.Utilities.WriteFileInWorldStorage(ProofsFile, typeof(SpacefarerSession)))
+					writer.Write(MyAPIGateway.Utilities.SerializeToXML(m_proofs.ToXml()));
+			}
+			catch (Exception e)
+			{
+				Log("gear: can't write " + ProofsFile + ": " + e.Message);
+			}
 		}
 
 		/// <summary>Checks changed bodies and tools in hand. Called every tick.</summary>
 		public void Update()
 		{
 			m_tick++;
+			if (m_tick % ProofTicks == 0 && CanProveSkins)
+				RenewProofs();
 			if (m_tick % CheckTicks != 0)
 				return;
 			var tools = m_tick % ToolTicks == 0;
@@ -224,6 +251,25 @@ namespace Spacefarer.Game
 			MyLog.Default.WriteLineAndConsole(ModInfo.Name + ": " + text);
 		}
 
+		private static SkinProofs ReadProofs()
+		{
+			try
+			{
+				if (!MyAPIGateway.Utilities.FileExistsInWorldStorage(ProofsFile, typeof(SpacefarerSession)))
+					return new SkinProofs();
+				string xml;
+				using (var reader = MyAPIGateway.Utilities.ReadFileInWorldStorage(ProofsFile, typeof(SpacefarerSession)))
+					xml = reader.ReadToEnd();
+				return SkinProofs.From(MyAPIGateway.Utilities.SerializeFromXML<SkinProofsXml>(xml));
+			}
+			catch (Exception e)
+			{
+				// Proofs are renewed in the wardrobe, so losing them costs players one visit there.
+				Log("gear: can't read " + ProofsFile + ", starting with no remembered skins: " + e.Message);
+				return new SkinProofs();
+			}
+		}
+
 		private static WornRecords ReadRecords(out bool readable)
 		{
 			readable = true;
@@ -294,6 +340,61 @@ namespace Spacefarer.Game
 					return "You wear one " + name + ": the rest went back to your inventory";
 				default:
 					return "Took off " + name;
+			}
+		}
+
+		/// <summary>Whether the body's player may put <paramref name="part"/> on (plan, "Steam skins as gear"). Bodies
+		/// with no Steam player (bots) aren't checked.</summary>
+		private SkinAccess Access(WornBody body, GearPart part)
+		{
+			var steamId = SteamId(body);
+			if (part.Skin == null || steamId == 0)
+				return SkinAccess.Allowed;
+			var proven = m_proofs.Proven(body.IdentityId, part.Skin.Id, DateTime.UtcNow.Ticks);
+			return SkinRules.Check(part.Skin, app => MyAPIGateway.DLC.HasDLC(app, steamId), proven, CanProveSkins);
+		}
+
+		/// <summary>Why <paramref name="part"/> went back, in the game's own DLC wording where it applies.</summary>
+		private string Refusal(WornBody body, GearPart part)
+		{
+			var access = Access(body, part);
+			string dlc = null;
+			if (access == SkinAccess.NeedsDlc)
+			{
+				foreach (var app in part.Skin.DlcApps)
+				{
+					if (app != SkinRules.BaseGameApp)
+					{
+						dlc = MyAPIGateway.DLC.GetRequiredDLCTooltip(app);
+						break;
+					}
+				}
+			}
+
+			return part.Name + " went back to your inventory. " + SkinRules.Reason(access, part.Skin, dlc, SpacefarerSession.Settings.SkinMemoryHours);
+		}
+
+		/// <summary>
+		/// Remembers the skins the game has applied to each player's body from the wardrobe. Here the game itself checked
+		/// the player's Steam-signed item before adding it to the list (<c>MyAssetModifierComponent</c>), so it is the
+		/// game's own proof; wearing it keeps renewing it.
+		/// </summary>
+		private void RenewProofs()
+		{
+			var now = DateTime.UtcNow.Ticks;
+			var hours = SpacefarerSession.Settings.SkinMemoryHours;
+			foreach (var body in m_bodies.Values)
+			{
+				if (body.IdentityId == 0 || body.Character.MarkedForClose)
+					continue;
+				var modifiers = body.Character.Components.Get<MyAssetModifierComponent>();
+				if (modifiers == null || modifiers.AssetModifiers == null)
+					continue;
+				foreach (var id in modifiers.AssetModifiers)
+				{
+					if (Catalog.Skin(id.SubtypeName) != null)
+						m_proofs.Renew(body.IdentityId, id.SubtypeName, now, hours);
+				}
 			}
 		}
 
@@ -383,12 +484,13 @@ namespace Spacefarer.Game
 			if (equipment == null || own == null)
 				return;
 			Read(body);
-			var kept = EquipmentRules.Reconcile(Catalog, m_equipment, body.Loadout, m_returns);
+			var kept = EquipmentRules.Reconcile(Catalog, m_equipment, body.Loadout, m_returns, part => Access(body, part) == SkinAccess.Allowed);
 			foreach (var back in m_returns)
 			{
 				var item = m_equipment.Find(i => i.ItemId == back.ItemId);
 				var name = ItemName(item.TypeId, item.SubtypeId);
-				notes.Add(Return(equipment, own, back) ? Note(back.Reason, name) : name + ": no room in your inventory, dropped beside you");
+				var note = back.Reason == ReturnReason.NotAllowed ? Refusal(body, Catalog.Part(item.SubtypeId)) : Note(back.Reason, name);
+				notes.Add(Return(equipment, own, back) ? note : name + ": no room in your inventory, dropped beside you");
 			}
 
 			body.Loadout = kept;

@@ -2,16 +2,20 @@ using System.Collections.Generic;
 
 namespace Spacefarer.Core
 {
-	/// <summary>One wearable item: a line at one level.</summary>
+	/// <summary>One wearable item: a line at one level, with a Steam skin or none.</summary>
 	public sealed class GearPart
 	{
-		/// <summary>The item subtype, <c>{Line}_Mk{Level}</c>; the item's type is always PhysicalObject.</summary>
+		/// <summary>The item subtype, <c>{Line}_Mk{Level}</c>, or <c>{Line}_{SkinSet}_Mk{Level}</c> with a skin; the
+		/// item's type is always PhysicalObject.</summary>
 		public string Id;
 
 		public string LineId;
 
-		/// <summary>The display name, with the level: "Field Helmet Mk2".</summary>
+		/// <summary>The display name, with the skin and level: "Field Helmet Mk2", "Graffiti Field Helmet Mk2".</summary>
 		public string Name;
+
+		/// <summary>The skin it was made with and keeps through upgrades (Helmet, Suit, Gloves and Boots), or null.</summary>
+		public GearSkin Skin;
 
 		public GearSlot Slot;
 		public int Level;

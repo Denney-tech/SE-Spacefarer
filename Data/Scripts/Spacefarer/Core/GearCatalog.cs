@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Spacefarer.Core
 {
@@ -24,6 +25,8 @@ namespace Spacefarer.Core
 		private readonly Dictionary<string, GearPart> m_parts = new Dictionary<string, GearPart>();
 		private readonly Dictionary<string, GearSet> m_sets = new Dictionary<string, GearSet>();
 		private readonly List<GearPart> m_ordered = new List<GearPart>();
+		private readonly Dictionary<string, GearSkin> m_skins = new Dictionary<string, GearSkin>();
+		private readonly List<GearSkin> m_skinOrder = new List<GearSkin>();
 
 		/// <summary>Every part, in catalogue order (lines as written, levels rising).</summary>
 		public IReadOnlyList<GearPart> Parts
@@ -36,13 +39,31 @@ namespace Spacefarer.Core
 			get { return m_sets.Values; }
 		}
 
+		/// <summary>Every skin, in the order of Skins.xml.</summary>
+		public IReadOnlyList<GearSkin> Skins
+		{
+			get { return m_skinOrder; }
+		}
+
 		/// <summary>See <see cref="GearCatalogXml.BasicAssemblerMaxLevel"/>.</summary>
 		public int BasicAssemblerMaxLevel { get; private set; }
 
-		/// <summary>Checks <paramref name="xml"/> and expands it. Each problem is added to <paramref name="errors"/>.</summary>
+		/// <summary>Checks <paramref name="xml"/> and expands it, without skinned parts. Each problem is added to
+		/// <paramref name="errors"/>.</summary>
 		public static GearCatalog Build(GearCatalogXml xml, List<string> errors)
 		{
+			return Build(xml, null, errors);
+		}
+
+		/// <summary>
+		/// Checks <paramref name="xml"/> and expands it: each line into a part per level and, in the texture slots, a part
+		/// per level for every skin in <paramref name="skins"/> (plan, "Steam skins as gear"). Each problem is added to
+		/// <paramref name="errors"/>.
+		/// </summary>
+		public static GearCatalog Build(GearCatalogXml xml, SkinCatalogXml skins, List<string> errors)
+		{
 			var catalog = new GearCatalog();
+			catalog.AddSkins(skins, errors);
 			if (xml == null)
 			{
 				errors.Add("no catalogue");
@@ -87,6 +108,20 @@ namespace Spacefarer.Core
 		public static string PartId(string lineId, int level)
 		{
 			return lineId + "_Mk" + level;
+		}
+
+		/// <summary>The item subtype of <paramref name="lineId"/> with the skin set <paramref name="skinSet"/> at
+		/// <paramref name="level"/>; <see cref="PartId(string, int)"/> with no skin set.</summary>
+		public static string PartId(string lineId, string skinSet, int level)
+		{
+			return string.IsNullOrEmpty(skinSet) ? PartId(lineId, level) : lineId + "_" + skinSet + "_Mk" + level;
+		}
+
+		/// <summary>The skin with the game's asset modifier id <paramref name="id"/>, or null.</summary>
+		public GearSkin Skin(string id)
+		{
+			GearSkin skin;
+			return id != null && m_skins.TryGetValue(id, out skin) ? skin : null;
 		}
 
 		/// <summary>The part with item subtype <paramref name="id"/>, or null.</summary>
@@ -334,6 +369,70 @@ namespace Spacefarer.Core
 			m_sets.Add(set.Id, set);
 		}
 
+		private void AddSkins(SkinCatalogXml xml, List<string> errors)
+		{
+			if (xml == null || xml.Skins == null)
+				return;
+			var pieces = new HashSet<string>();
+			foreach (var skin in xml.Skins)
+			{
+				if (skin == null)
+				{
+					errors.Add("an empty Skin entry is skipped");
+					continue;
+				}
+
+				var where = "skin " + skin.Id + ": ";
+				GearSlot slot;
+				if (!IsId(skin.Id) || !IsId(skin.Set))
+					errors.Add(where + "Id and Set must be letters, digits and _");
+				else if (!GearSlots.TryParse(skin.Slot, out slot) || !GearSlots.IsSkinSlot(slot))
+					errors.Add(where + "Slot must be Helmet, Suit, Gloves or Boots, not '" + skin.Slot + "'");
+				else if (m_skins.ContainsKey(skin.Id) || !pieces.Add(skin.Set + "/" + slot))
+					errors.Add(where + "is defined twice");
+				else if (string.IsNullOrEmpty(skin.Icon))
+					errors.Add(where + "needs an Icon");
+				else
+					AddSkin(skin, slot, where, errors);
+			}
+		}
+
+		private void AddSkin(SkinXml xml, GearSlot slot, string where, List<string> errors)
+		{
+			var rarity = Array.IndexOf(GearSkin.Rarities, xml.Rarity);
+			if (rarity < 0)
+			{
+				errors.Add(where + "unknown rarity '" + xml.Rarity + "'");
+				return;
+			}
+
+			var apps = new List<uint>();
+			foreach (var word in (xml.Dlc ?? string.Empty).Split(Spaces, StringSplitOptions.RemoveEmptyEntries))
+			{
+				uint app;
+				if (!uint.TryParse(word, out app) || app == 0)
+				{
+					errors.Add(where + "Dlc '" + word + "' isn't a Steam app id");
+					return;
+				}
+
+				apps.Add(app);
+			}
+
+			var skin = new GearSkin
+			{
+				Id = xml.Id,
+				Set = xml.Set,
+				Name = string.IsNullOrEmpty(xml.Name) ? xml.Set : xml.Name,
+				Slot = slot,
+				Rarity = rarity,
+				Icon = xml.Icon,
+				DlcApps = apps.ToArray(),
+			};
+			m_skins.Add(skin.Id, skin);
+			m_skinOrder.Add(skin);
+		}
+
 		private void AddLine(GearLineXml xml, float rarityStep, List<string> errors)
 		{
 			if (!IsId(xml.Id))
@@ -430,44 +529,52 @@ namespace Spacefarer.Core
 
 			var rarityScale = 1f + (xml.Rarity * rarityStep / 100f);
 			var parts = new List<GearPart>();
-			for (var level = 1; level <= xml.Levels; level++)
+			var skins = new List<GearSkin> { null };
+			if (GearSlots.IsSkinSlot(slot))
+				skins.AddRange(m_skinOrder.Where(s => s.Slot == slot));
+			foreach (var skin in skins)
 			{
-				var id = PartId(xml.Id, level);
-				if (m_parts.ContainsKey(id))
+				for (var level = 1; level <= xml.Levels; level++)
 				{
-					errors.Add(where + "part " + id + " is defined twice");
-					return;
-				}
+					var set = skin == null ? null : skin.Set;
+					var id = PartId(xml.Id, set, level);
+					if (m_parts.ContainsKey(id))
+					{
+						errors.Add(where + "part " + id + " is defined twice");
+						return;
+					}
 
-				var sheet = new StatSheet();
-				foreach (var stat in stats)
-				{
-					GearStat which;
-					if (StatInfo.TryParse(stat.Name, out which))
-						sheet[which] += (stat.Base + (stat.PerLevel * level)) * rarityScale;
-				}
+					var sheet = new StatSheet();
+					foreach (var stat in stats)
+					{
+						GearStat which;
+						if (StatInfo.TryParse(stat.Name, out which))
+							sheet[which] += (stat.Base + (stat.PerLevel * level)) * rarityScale;
+					}
 
-				parts.Add(new GearPart
-				{
-					Id = id,
-					LineId = xml.Id,
-					Name = (string.IsNullOrEmpty(xml.Name) ? xml.Id : xml.Name) + " Mk" + level,
-					Slot = slot,
-					Level = level,
-					MaxLevel = xml.Levels,
-					SetId = xml.Set ?? string.Empty,
-					Rarity = xml.Rarity,
-					Stats = sheet,
-					Mass = xml.Mass,
-					Volume = xml.Volume,
-					Icon = xml.Icon,
-					Model = xml.Model,
-					PreviousId = level > 1 ? PartId(xml.Id, level - 1) : null,
-					NextId = level < xml.Levels ? PartId(xml.Id, level + 1) : null,
-					Cost = level == 1 ? Amounts(craft, 1) : Amounts(upgrade, level),
-					BuildSeconds = level == 1 ? xml.CraftSeconds : xml.UpgradeSeconds,
-					Pieces = PiecesAt(pieces, level),
-				});
+					parts.Add(new GearPart
+					{
+						Id = id,
+						LineId = xml.Id,
+						Name = (skin == null ? string.Empty : skin.Name + " ") + (string.IsNullOrEmpty(xml.Name) ? xml.Id : xml.Name) + " Mk" + level,
+						Skin = skin,
+						Slot = slot,
+						Level = level,
+						MaxLevel = xml.Levels,
+						SetId = xml.Set ?? string.Empty,
+						Rarity = xml.Rarity,
+						Stats = sheet,
+						Mass = xml.Mass,
+						Volume = xml.Volume,
+						Icon = skin == null ? xml.Icon : skin.Icon,
+						Model = xml.Model,
+						PreviousId = level > 1 ? PartId(xml.Id, set, level - 1) : null,
+						NextId = level < xml.Levels ? PartId(xml.Id, set, level + 1) : null,
+						Cost = level == 1 ? Amounts(craft, 1) : Amounts(upgrade, level),
+						BuildSeconds = level == 1 ? xml.CraftSeconds : xml.UpgradeSeconds,
+						Pieces = PiecesAt(pieces, level),
+					});
+				}
 			}
 
 			foreach (var part in parts)
