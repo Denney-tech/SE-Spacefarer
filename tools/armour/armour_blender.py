@@ -19,6 +19,8 @@ Pieces (design notes: .claude/docs/armour-research.md):
 - Pack (SE_RigRibcageBone001, the backpack's bone): a back plate fitted over whatever is behind the body (the
   vanilla backpack, or a skeleton's ribs), the thruster unit on BackJetpackDummy_01, a hydrogen tank up each side
   and an MMU-style three-nozzle cluster at each corner (covered, or open in PackOpen).
+- Vambraces (SE_RigL/RForearm2) and greaves (SE_RigL/RCalf): faceted shells over the back of the forearm (clear of
+  the elbow and of the wrist, where the vanilla suit has its wrist computer) and over the shin.
 
 The torso's outer surface comes from rays cast at it from outside on a cylinder grid round the spine. Gaps (a
 skeleton's ribs) are closed, the surface is mirrored, held a little off the body and fitted with flat facets.
@@ -263,10 +265,12 @@ def shell(outline, tree, arms, theta_max, kx, kv):
 
 def use_pod(dummy):
     """Point the unit at a jetpack dummy (FrontJetpackDummy_01 or BackJetpackDummy_01) and size it for the body. With
-    its own pod there (the vanilla suits) the unit encloses it on a short drum; without one (a bare skeleton) it is
-    as small as the side nozzles' throats allow and stands on a slim neck with braces."""
-    global DU_R, DU_T, UP, POD, UNIT_R, BEZEL_R, FLANGE_R, MOUNT_TOP_R, MOUNT_R, FLAT, HOLE_R
+    its own pod there (the vanilla suits) the unit encloses it on a short drum, its nozzles where the game starts its
+    flames; without one (a bare skeleton) it is slim, as small as its nozzles allow, and settle_unit brings it down
+    onto the plate."""
+    global DU_R, DU_T, UP, POD, UNIT_R, BEZEL_R, FLANGE_R, MOUNT_TOP_R, MOUNT_R, FLAT, HOLE_R, UNIT_BACK, SHIFT
     DU_R, DU_T = bone_matrix(dummy)
+    SHIFT = 0.0
     UP = DU_R[1] / np.linalg.norm(DU_R[1])                     # the dummy's Up: straight out of the body
     rel = V[:, :3].astype(np.float64).reshape(-1, 3, 3).mean(1) - DU_T
     h = rel @ UP
@@ -278,10 +282,29 @@ def use_pod(dummy):
     MOUNT_TOP_R, MOUNT_R = (0.150, 0.165) if POD else (0.070, 0.085)   # the mount's top and its foot on the plate
     FLAT = UNIT_R * math.cos(math.radians(22.5))
     HOLE_R = MOUNT_R * math.cos(math.radians(22.5)) - 0.022    # the plate's opening, inside the mount's foot
+    UNIT_BACK = -0.050 if POD else -0.034                      # its back (the vanilla pod reaches 0.08 in)
+
+
+def settle_unit(P):
+    """On a body without its own pod, move the unit down its Up axis until its back rests on the body under it (P:
+    the body's surface plus the gap; the plate round the unit is then pressed down to it) (the
+    user, 2026-12-12: thrusters sit as close to the body as the armour does). The game's flames stay at the dummy
+    until the client plugin moves them to the unit's nozzles, which chest_unit then records."""
+    global DU_T, SHIFT
+    if POD:
+        return
+    rel = P - DU_T
+    h = rel @ UP
+    rho = np.linalg.norm(rel - h[..., None] * UP, axis=-1)
+    under = rho < UNIT_R
+    if not under.any():
+        return
+    SHIFT = min(0.0, float(np.percentile(h[under], 85)) + THICK + 0.004 - UNIT_BACK)
+    DU_T = DU_T + UP * SHIFT
+    print("ARMOUR unit settled %.3f m toward the body" % -SHIFT)
 
 
 UNIT_FACE = 0.022         # body face, out from the dummy
-UNIT_BACK = -0.050        # its back; the mount carries it from the plate (the vanilla pod reaches 0.08 in)
 BEZEL_TOP = 0.034
 NOZZLE_R = 0.058          # the straight-out flame's recess (that flame starts 0.04 out)
 NOZZLE_FLOOR = 0.027      # in front of the vanilla pod's face (0.025 out)
@@ -579,6 +602,7 @@ def breastplate(trees):
     _, ftop = fauld_outline(U)                                 # over the fauld where they overlap
     r = np.where(Y < ftop[:, None] + 0.004, np.maximum(r, floor + FAULD_T + 0.004), r)
     D = directions(TH)
+    settle_unit(points(TH, Y, floor))
     rel = points(TH, Y, r) - DU_T                              # kept below the unit's nozzles close round it
     h = rel @ UP
     rho = np.linalg.norm(rel - h[..., None] * UP, axis=-1)
@@ -635,8 +659,6 @@ def breastplate(trees):
     parts.append(("hazard", make("hazard", bm, mat("yellow")), dict(flat=True)))
     parts += straps(trees, TH, Y, r, lim)
     parts.append(("mount", mount(P, h), dict(bevel=0.002)))
-    if not POD:
-        parts.append(("braces", braces(P, h), dict(bevel=0.0015)))
     parts += chest_unit()
     return parts
 
@@ -767,6 +789,11 @@ def chest_unit():
     cylinder(c, unit_pos((0, NOZZLE_FLOOR + 0.1, 0)), unit_dir((0, 1, 0)), NOZZLE_R, NOZZLE_R, 0.2, segs=24)
     cut(body, c, mat("black"))
     parts.append(("unit", body, dict(bevel=0.003)))
+    if SHIFT < 0:                                              # settled off the game's flames: the plugin moves them
+        NOZZLES.append((unit_pos((0, NOZZLE_FLOOR, 0)), unit_dir((0, 1, 0)), NOZZLE_R))
+        for e in ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)):
+            e = np.array(e, dtype=np.float64)
+            NOZZLES.append((unit_pos(e * SIDE_THROAT), unit_dir(e), SIDE_R0))
     bm = bmesh.new()
     octagon_prism(bm, BEZEL_R, UNIT_FACE - 0.002, BEZEL_TOP, unit_pos)
     bezel = make("bezel", bm, mat("dark"))
@@ -1023,6 +1050,7 @@ def pack(trees, open_nozzles):
     P = np.stack([X, Y, z], -1)
     N = np.zeros_like(P)
     N[..., 2] = 1.0
+    settle_unit(np.stack([X, Y, floor], -1))
     rel = P - DU_T                                             # kept below the unit's side nozzles round it
     h = rel @ UP
     rho = np.linalg.norm(rel - h[..., None] * UP, axis=-1)
@@ -1089,13 +1117,97 @@ def at_u_n(u, n):
     return int(round((u + 1) / 2 * (n - 1)))
 
 
+# --- vambraces and greaves -----------------------------------------------------------------------------------------
+
+LIMB_NS, LIMB_NP = 25, 41   # rows along the limb, columns round it
+
+
+def limb_tree(bone_names):
+    """The triangles at least half weighted to these bones."""
+    sel = np.array([BONES[n] for n in bone_names if n in BONES])
+    idx, w = V[:, 8:12].astype(int), V[:, 12:16]
+    total = w.sum(1)
+    share = (np.isin(idx, sel) * w).sum(1) / np.where(total > 0, total, 1)
+    return tri_tree((share >= 0.5).reshape(-1, 3).all(1))
+
+
+def limb_shell(tree, a, b, s0, s1, centre, spread):
+    """A shell round the limb from a to b, between fractions s0 and s1 of its length, covering spread degrees each way
+    round from the centre direction. Rays come in from outside toward the limb's axis; the surface is closed over
+    gaps, smoothed, held off the limb and fitted with flat facets (a ridge down the middle)."""
+    t = (b - a) / np.linalg.norm(b - a)
+    length = float(np.linalg.norm(b - a))
+    e1 = centre - t * (centre @ t)
+    e1 /= np.linalg.norm(e1)
+    e2 = np.cross(e1, t)                                       # rows along t, columns round: faces point outward
+    S, F = np.meshgrid(np.linspace(s0, s1, LIMB_NS), np.radians(np.linspace(-spread, spread, LIMB_NP)), indexing="ij")
+    D = np.cos(F)[..., None] * e1 + np.sin(F)[..., None] * e2
+    C = a + t * (S * length)[..., None]
+    raw = np.full(S.shape, np.nan)
+    for idx in np.ndindex(S.shape):
+        o = C[idx] + D[idx] * 0.3
+        hit = tree.ray_cast(tuple(o), tuple(-D[idx]), 0.3)
+        if hit[0] is not None:
+            raw[idx] = 0.3 - hit[3]
+    base = np.where(np.isfinite(raw), raw, -np.inf)
+    base = np.maximum(base, base[:, ::-1])                     # symmetric about its centre line
+    closed = shrink(grow(base, 5), 5)
+    closed = fill(np.where(np.isfinite(closed), closed, np.nan))
+    floor = grow(base, 5)
+    floor = blur(np.where(np.isfinite(floor), floor, closed), 3, 2) + GAP * 0.8
+    smooth = np.maximum(blur(closed, 5, 3) + GAP * 0.8, floor)
+    r = facet(smooth, floor, sorted({0, LIMB_NS // 2, LIMB_NS - 1}), knots_u(np.linspace(-1, 1, 7), LIMB_NP))
+    return C + D * r[..., None], D, r
+
+
+def limb_piece(name, tree, a, b, s0, s1, centre, spread, bolt_rows):
+    P, D, r = limb_shell(tree, a, b, s0, s1, centre, spread)
+    print("ARMOUR %s: radius %.3f-%.3f m" % (name, r.min(), r.max()))
+    parts = []
+    bm = bmesh.new()
+    grid_bm(bm, P, np.ones((LIMB_NS - 1, LIMB_NP - 1), bool))
+    parts.append((name, make(name, bm, mat("paint")), dict(thickness=THICK * 0.8, flat=True, dissolve=0.5)))
+    bm = bmesh.new()
+    pts, out = grid_rim(P, D, THICK * 0.4, False)
+    tube(bm, pts, out, RIM_R * 0.75)
+    parts.append(("rim", make(name + "_rim", bm, mat("paint")), {}))
+    bm = bmesh.new()
+    for v in bolt_rows:
+        i = int(round(v * (LIMB_NS - 1)))
+        for u in (-0.75, 0.75):
+            j = at_u_n(u, LIMB_NP)
+            hexbolt(bm, P[i, j] + D[i, j] * THICK * 0.8, D[i, j], r=0.0045)
+    parts.append(("bolts", make(name + "_bolts", bm, mat("metal")), {}))
+    return parts
+
+
+def vambrace(trees, side):
+    a = bone_matrix("SE_Rig%sForearm1" % side)[1]
+    b = bone_matrix("SE_Rig%sPalm" % side)[1]
+    tree = limb_tree(["SE_Rig%sForearm%d" % (side, k) for k in (1, 2, 3)])
+    lateral = np.array([-1.0 if side == "L" else 1.0, 0.0, 0.0])
+    centre = lateral + np.array([0.0, 0.0, -0.6])               # the back of the forearm: out and to the front
+    return limb_piece("vambrace", tree, a, b, 0.10, 0.58, centre / np.linalg.norm(centre), 105, (0.25, 0.75))
+
+
+def greave(trees, side):
+    a = bone_matrix("SE_Rig%sCalf" % side)[1]
+    b = bone_matrix("SE_Rig%sFoot" % side)[1]
+    tree = limb_tree(["SE_Rig%sCalf" % side])
+    return limb_piece("greave", tree, a, b, 0.12, 0.70, np.array([0.0, 0.0, -1.0]), 100, (0.2, 0.8))
+
+
 PIECES = {"Breastplate": ("SE_RigRibcage", breastplate), "Fauld": ("SE_RigSpine3", fauld),
           "PauldronL": ("SE_RigLUpperarm", lambda t: pauldron(t, "L", False)),
           "PauldronR": ("SE_RigRUpperarm", lambda t: pauldron(t, "R", False)),
           "PauldronLOpen": ("SE_RigLUpperarm", lambda t: pauldron(t, "L", True)),
           "PauldronROpen": ("SE_RigRUpperarm", lambda t: pauldron(t, "R", True)),
           "Pack": ("SE_RigRibcageBone001", lambda t: pack(t, False)),
-          "PackOpen": ("SE_RigRibcageBone001", lambda t: pack(t, True))}
+          "PackOpen": ("SE_RigRibcageBone001", lambda t: pack(t, True)),
+          "VambraceL": ("SE_RigLForearm2", lambda t: vambrace(t, "L")),
+          "VambraceR": ("SE_RigRForearm2", lambda t: vambrace(t, "R")),
+          "GreaveL": ("SE_RigLCalf", lambda t: greave(t, "L")),
+          "GreaveR": ("SE_RigRCalf", lambda t: greave(t, "R"))}
 
 
 def main():

@@ -29,7 +29,9 @@ from charview import offline  # noqa: E402  (the viewer's own module)
 PIECES = (("Breastplate", "SE_RigRibcage", True), ("Fauld", "SE_RigSpine3", True),
           ("PauldronL", "SE_RigLUpperarm", True), ("PauldronR", "SE_RigRUpperarm", True),
           ("PauldronLOpen", "SE_RigLUpperarm", False), ("PauldronROpen", "SE_RigRUpperarm", False),
-          ("Pack", "SE_RigRibcageBone001", True), ("PackOpen", "SE_RigRibcageBone001", False))
+          ("Pack", "SE_RigRibcageBone001", True), ("PackOpen", "SE_RigRibcageBone001", False),
+          ("VambraceL", "SE_RigLForearm2", True), ("VambraceR", "SE_RigRForearm2", True),
+          ("GreaveL", "SE_RigLCalf", True), ("GreaveR", "SE_RigRCalf", True))
 IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 
 
