@@ -26,34 +26,41 @@ def body_name(subtype):
     return "".join(c for c in subtype.replace("Default_", "") if c.isalnum())
 
 
+PIECES = (("Breastplate", "SE_RigRibcage"), ("Fauld", "SE_RigSpine3"))
+IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+
+
 def build(body):
     subtype, _, mod = body.partition("@")
     mods = (mod,) if mod else ()
     dump = offline.dump(subtype, mods)
-    name = "SF_Breastplate_" + body_name(subtype)
-    log = os.path.join(OUT, name + ".log")
-    with open(log, "w", encoding="utf-8") as fh:
-        r = subprocess.run([BLENDER, "--background", "--python-exit-code", "1", "--python",
-                            os.path.join(HERE, "armour_blender.py"), "--", dump, name, ROOT,
-                            os.path.join(OUT, name + ".blend")], stdout=fh, stderr=subprocess.STDOUT)
-    with open(log, encoding="utf-8", errors="replace") as fh:
-        lines = [l.rstrip() for l in fh if l.startswith(("ARMOUR", "error", "SEUT E"))]
-    print("\n".join(lines))
-    if r.returncode:
-        raise SystemExit("blender failed for %s (%d); see %s" % (name, r.returncode, log))
-    model = os.path.join(ROOT, "Models", "Spacefarer", "Armour", name + ".mwm")
-    parts = os.path.join(OUT, name + ".json")
+    entries = []
+    for piece, bone in PIECES:
+        name = "SF_%s_%s" % (piece, body_name(subtype))
+        log = os.path.join(OUT, name + ".log")
+        with open(log, "w", encoding="utf-8") as fh:
+            r = subprocess.run([BLENDER, "--background", "--python-exit-code", "1", "--python",
+                                os.path.join(HERE, "armour_blender.py"), "--", dump, name, piece, ROOT,
+                                os.path.join(OUT, name + ".blend")], stdout=fh, stderr=subprocess.STDOUT)
+        with open(log, encoding="utf-8", errors="replace") as fh:
+            lines = [l.rstrip() for l in fh if l.startswith(("ARMOUR", "error", "SEUT E", "Error"))]
+        print("\n".join(lines))
+        if r.returncode:
+            raise SystemExit("blender failed for %s (%d); see %s" % (name, r.returncode, log))
+        entries.append({"model": os.path.join(ROOT, "Models", "Spacefarer", "Armour", name + ".mwm"),
+                        "bone": bone, "matrix": IDENTITY})
+    parts = os.path.join(OUT, "SF_Torso_%s.json" % body_name(subtype))
     with open(parts, "w", encoding="utf-8") as fh:
-        json.dump([{"model": model, "bone": "SE_RigRibcage",
-                    "matrix": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]}], fh)
-    return subtype, mods, name, parts
+        json.dump(entries, fh)
+    return subtype, mods, "SF_Torso_" + body_name(subtype), parts
 
 
 def shots(subtype, mods, name, parts):
     py = os.path.join(VIEWER, ".venv", "Scripts", "python.exe")
-    for tag, yaw in (("front", 20), ("side", 75)):
+    for tag, view in (("front", ["--yaw", "20"]), ("side", ["--yaw", "75"]),
+                      ("close", ["--yaw", "25", "--zoom", "2.6", "--focus", "0.72", "--size", "900x900"])):
         args = [py, "-m", "charview", "shot", os.path.join(OUT, "%s_%s.png" % (name, tag)), "--def", subtype,
-                "--parts", parts, "--yaw", str(yaw), "--colour", "0.6,0.6,0"]
+                "--parts", parts, "--colour", "0.6,0.6,0"] + view
         for m in mods:
             args += ["--mod", m]
         r = subprocess.run(args, cwd=VIEWER, capture_output=True, text=True)
