@@ -218,7 +218,9 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      pushed out, thickened and trimmed, then hand-detailed (ridges, rivets, trims). Models without generated pieces
      get the vanilla suit's pieces scaled in game by their measured bone lengths (shoulder width, limb lengths). 3a's
      attachment code stays; only the `Gear.xml` piece data changes. Research first: writing `.mwm` files (Keen's
-     MwmBuilder from the mod SDK, or a Blender add-on), and the suit meshes from `dump-character`.
+     MwmBuilder from the mod SDK, or a Blender add-on), and the suit meshes from `dump-character`. First test case
+     (user, 2026-12-12): an armoured skeleton, the `Skeleton` character from Workshop 3819335522 (Skeleton
+     Character, already rendered in SE Character Viewer), fitted in viewer shots; check the mod still works then.
 4. **Offline rendering:** the viewer and `dump-character` are built (SE Character Viewer, 2026-12-11). Left for this
    mod: mounting Spacefarer and its plugins in the viewer, and render checks for each part, once phase 3 has parts.
 5. **Steam skins as gear:** themed stats per set, set and rarity bonuses, cosmetic overrides (the parts themselves
