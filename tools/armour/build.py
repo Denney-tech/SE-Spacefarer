@@ -58,7 +58,8 @@ def build(body):
 def shots(subtype, mods, name, parts):
     py = os.path.join(VIEWER, ".venv", "Scripts", "python.exe")
     for tag, view in (("front", ["--yaw", "20"]), ("side", ["--yaw", "75"]),
-                      ("close", ["--yaw", "25", "--zoom", "2.6", "--focus", "0.72", "--size", "900x900"])):
+                      ("close", ["--yaw", "25", "--zoom", "2.6", "--focus", "0.72", "--size", "900x900"]),
+                      ("idle", ["--clip", "Idle", "--yaw", "35"]), ("idleside", ["--clip", "Idle", "--yaw", "90"])):
         args = [py, "-m", "charview", "shot", os.path.join(OUT, "%s_%s.png" % (name, tag)), "--def", subtype,
                 "--parts", parts, "--colour", "0.6,0.6,0"] + view
         for m in mods:

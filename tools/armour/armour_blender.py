@@ -8,7 +8,8 @@ from that body's own surface, then moved into its bone's space, so the mod place
 
 Pieces (design notes: .claude/docs/armour-research.md):
 - Breastplate (SE_RigRibcage): faceted chest plate with a keel, centre and side seams, a rolled rim, bolts and
-  hazard triangles, a tapered mount, and on it the chest thruster unit: an octagonal body on FrontJetpackDummy_01 in the vanilla pod's
+  hazard triangles, its sides trimmed clear of the arms, straps with brackets and buckles, a tapered mount, and on
+  it the chest thruster unit: an octagonal body on FrontJetpackDummy_01 in the vanilla pod's
   style, with a recessed vaned nozzle for the straight-out flame and a flared nozzle in each rim face where the game
   starts each side flame.
 - Fauld (SE_RigSpine3): the band below it, overlapped by the plate so the torso can bend.
@@ -71,6 +72,32 @@ def torso_tree(exclude_near=None, exclude_r=0.0):
     verts = [tuple(p) for p in pos.reshape(-1, 3)]
     polys = [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(pos))]
     return BVHTree.FromPolygons(verts, polys, epsilon=0.0), len(pos)
+
+
+ARM_PARTS = ("Upperarm", "Forearm", "Palm", "Thumb", "Index", "Middle", "Ring", "Little", "Weapon")
+
+
+def arm_share():
+    """Each vertex's share of weight on arm and hand bones."""
+    sel = np.array([i for n, i in BONES.items() if any(k in n for k in ARM_PARTS)])
+    idx, w = V[:, 8:12].astype(int), V[:, 12:16]
+    total = w.sum(1)
+    return (np.isin(idx, sel) * w).sum(1) / np.where(total > 0, total, 1)
+
+
+def tri_tree(keep):
+    """A BVH of the triangles where keep is true."""
+    pos = V[:, :3].astype(np.float64).reshape(-1, 3, 3)[keep]
+    verts = [tuple(p) for p in pos.reshape(-1, 3)]
+    polys = [(3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(pos))]
+    return BVHTree.FromPolygons(verts, polys, epsilon=0.0)
+
+
+def body_trees():
+    """torso (for plate surfaces), arms (kept clear of), body (everything but the arms: what straps run into)."""
+    arm = arm_share().reshape(-1, 3)
+    return {"torso": torso_tree(DU_T, 0.15)[0], "arms": tri_tree((arm >= 0.5).any(1)),
+            "body": tri_tree((arm < 0.5).all(1))}
 
 
 # --- grid filters (Blender's Python has numpy but no scipy) ------------------------------------------------------
@@ -143,8 +170,10 @@ def facet(r, floor, ki, kj):
 GAP = 0.012               # off the body's outer surface
 THICK = 0.010             # plate thickness
 RIM_R = 0.0065            # the rolled rim's radius
-THETA = math.radians(72)  # the breastplate's sides, from the front
 NT, NY = 96, 41           # even NT: the centre seam is one face column
+ARM_CLEAR = 0.035         # plates stay this far from the arms (bind pose), trimmed row by row
+U = np.linspace(-1.0, 1.0, NT)                                 # across a piece, side to side
+VV = np.linspace(0.0, 1.0, NY)                                 # up a piece
 
 RIB_R, RIB_T = bone_matrix("SE_RigRibcage")
 DU_R, DU_T = bone_matrix("FrontJetpackDummy_01")
@@ -153,21 +182,31 @@ AXIS = np.array([0.0, 0.0, RIB_T[2]])                          # the spine, vert
 
 
 def directions(theta):
-    return np.stack([np.sin(theta), np.zeros_like(theta), -np.cos(theta)], 1)   # out from the spine; -Z is front
+    """Out from the spine at angle theta (any shape); -Z is the front."""
+    return np.stack([np.sin(theta), np.zeros_like(theta), -np.cos(theta)], -1)
+
+
+def points(theta, Y, r):
+    return AXIS + np.stack([np.zeros_like(Y), Y, np.zeros_like(Y)], -1) + directions(theta) * np.asarray(r)[..., None]
+
+
+def cast(tree, theta, Y):
+    """Radius of the first surface met coming in from outside, per cell (nan where nothing is met)."""
+    D = directions(theta)
+    raw = np.full(np.shape(Y), np.nan)
+    for idx in np.ndindex(raw.shape):
+        o = AXIS + np.array([0.0, Y[idx], 0.0]) + D[idx] * 1.0
+        hit = tree.ray_cast(tuple(o), tuple(-D[idx]), 1.0)
+        if hit[0] is not None:
+            raw[idx] = 1.0 - hit[3]
+    return raw
 
 
 def surface(tree, theta, Y):
-    """Outer surface radius on the grid (theta x rows of heights Y), symmetric, closed over gaps, off the body."""
-    D = directions(theta)
-    raw = np.full(Y.shape, np.nan)
-    for i in range(Y.shape[0]):
-        for j in range(Y.shape[1]):
-            o = AXIS + np.array([0.0, Y[i, j], 0.0]) + D[i] * 1.0
-            hit = tree.ray_cast(tuple(o), tuple(-D[i]), 1.0)
-            if hit[0] is not None:
-                raw[i, j] = 1.0 - hit[3]
+    """Outer surface radius on the grid (mirrored about the centre column), closed over gaps, off the body."""
+    raw = cast(tree, theta, Y)
     base = np.where(np.isfinite(raw), raw, -np.inf)
-    base = np.maximum(base, base[::-1])                        # mirrored: armour is symmetric
+    base = np.maximum(base, base[::-1])                        # armour is symmetric
     closed = shrink(grow(base, 5), 5)                          # over gaps between ribs and straps
     closed = fill(np.where(np.isfinite(closed), closed, np.nan))
     floor = grow(base, 7)                                      # never inside the body, smooth over its bumps
@@ -176,30 +215,70 @@ def surface(tree, theta, Y):
     return smooth, floor, np.isfinite(raw).mean()
 
 
-def points(theta, Y, r):
-    D = directions(theta)
-    return AXIS[None, None, :] + np.stack([np.zeros_like(Y), Y, np.zeros_like(Y)], -1) + D[:, None, :] * r[..., None]
+def side_limits(tree, arms, theta_max, Y):
+    """Per row, the widest angle at which the plate keeps ARM_CLEAR from the arms; smoothed so the edge runs clean
+    and never widened past a row's own limit."""
+    TH = U[:, None] * theta_max * np.ones((1, NY))
+    smooth, _, _ = surface(tree, TH, Y)
+    P = points(TH, Y, smooth + THICK)
+    lim = np.full(NY, theta_max)
+    for j in range(NY):
+        for i in range(NT // 2, NT):                           # from the centre out; the mirror column too
+            if arms.find_nearest(tuple(P[i, j]), ARM_CLEAR)[0] is not None or \
+                    arms.find_nearest(tuple(P[NT - 1 - i, j]), ARM_CLEAR)[0] is not None:
+                lim[j] = max(abs(TH[i, j]) - math.radians(3), math.radians(24))
+                break
+    eroded = np.array([lim[max(j - 2, 0):j + 3].min() for j in range(NY)])
+    return np.convolve(np.pad(eroded, 2, mode="edge"), np.ones(5) / 5, mode="valid")
 
 
-def knot_index(theta, degrees):
-    return sorted({int(np.argmin(np.abs(theta - math.radians(d)))) for d in degrees})
+def knots_u(xs, n):
+    """Grid indices for knot fractions xs in -1..1, mirrored so the fit stays symmetric."""
+    out = set()
+    for x in xs:
+        i = int(round((x + 1) / 2 * (n - 1)))
+        out.update((i, n - 1 - i))
+    return sorted(out)
+
+
+def shell(outline, tree, arms, theta_max, kx, kv):
+    """A piece's surface: rows from its outline, sides trimmed clear of the arms, flat facets between knots."""
+    bottom, top = outline(U)
+    Y = bottom[:, None] + (top - bottom)[:, None] * VV[None, :]
+    lim = side_limits(tree, arms, theta_max, Y)
+    TH = U[:, None] * lim[None, :]
+    smooth, floor, hits = surface(tree, TH, Y)
+    kj = sorted({int(round(x * (NY - 1))) for x in kv})
+    r = facet(smooth, floor, knots_u(kx, NT), kj)
+    return TH, Y, r, floor, hits, lim
 
 
 # --- the chest unit (in the dummy's frame: x, z across the chest, y out of it) -----------------------------------
 
-UNIT_R = 0.165            # body corner radius (the vanilla pod is 0.136)
+def _has_pod():
+    """Whether the model has its own pod at the chest dummy (the vanilla suits do; a bare skeleton doesn't)."""
+    rel = V[:, :3].astype(np.float64).reshape(-1, 3, 3).mean(1) - DU_T
+    h = rel @ UP                                               # out of the chest, from the dummy
+    rho = np.linalg.norm(rel - h[:, None] * UP, axis=1)
+    return int(((h > -0.07) & (h < 0.04) & (rho < 0.12)).sum()) > 50     # inside the vanilla pod's volume
+
+
+POD = _has_pod()
+# With a pod the unit encloses it on a short drum; without one it is as small as the side nozzles' throats allow and
+# stands on a slim neck with braces.
+UNIT_R = 0.165 if POD else 0.128     # body corner radius (the vanilla pod is 0.136)
 UNIT_FACE = 0.022         # body face, out from the dummy
-UNIT_BACK = -0.090        # its back (the vanilla pod's back is 0.08 in)
-BEZEL_R, BEZEL_TOP = 0.138, 0.034
-FLANGE_R = 0.180
-MOUNT_R = 0.205           # the mount's foot on the plate (corner radius)
+UNIT_BACK = -0.050        # its back; the mount carries it from the plate (the vanilla pod reaches 0.08 in)
+BEZEL_R, BEZEL_TOP = UNIT_R - 0.027, 0.034
+FLANGE_R = UNIT_R + 0.007
+MOUNT_TOP_R, MOUNT_R = (0.150, 0.165) if POD else (0.070, 0.085)   # the mount's top and its foot on the plate
 NOZZLE_R = 0.058          # the straight-out flame's recess (that flame starts 0.04 out)
 NOZZLE_FLOOR = 0.027      # in front of the vanilla pod's face (0.025 out)
 SIDE_THROAT = 0.098       # each side nozzle's throat, just inside where the game starts its flame (0.1 out)
 SIDE_R0, SIDE_R1 = 0.014, 0.028   # its radius at the throat and at the body's flat
 FLAT = UNIT_R * math.cos(math.radians(22.5))
-HOLE_R = FLAT - 0.01      # the plate's opening under the unit
-CLEAR_H = -0.040          # the plate's highest point (out of the chest) round the unit: below its side nozzles
+HOLE_R = MOUNT_R * math.cos(math.radians(22.5)) - 0.022      # the plate's opening, inside the mount's foot
+CLEAR_H = -0.036          # the plate's highest point (out of the chest) round the unit: below its side nozzles
 
 
 def unit_pos(local):
@@ -287,12 +366,6 @@ def grid_bm(bm, P, keep):
         for j in range(ny - 1):
             if keep[i, j]:
                 bm.faces.new((v(i, j), v(i + 1, j), v(i + 1, j + 1), v(i, j + 1)))
-
-
-def surface_point(P, theta, i, j, out=0.0):
-    """A grid point pushed out along its ray by out, and the ray's direction (the surface's rough normal)."""
-    d = directions(theta[i:i + 1])[0]
-    return P[i, j] + d * out, d
 
 
 # --- Blender objects, materials, export ---------------------------------------------------------------------------
@@ -431,7 +504,7 @@ MATS = {}
 
 def mat(key):
     names = {"paint": "PaintedMetal_Colorable", "dark": "PaintedMetal_Darker", "black": "PaintedMetal_VeryDark",
-             "metal": "Metal_Dull", "yellow": "PaintedMetal_Yellow"}
+             "metal": "Metal_Dull", "yellow": "PaintedMetal_Yellow", "rubber": "Rubber"}
     if key not in MATS:
         MATS[key] = vanilla(names[key])
     return MATS[key]
@@ -440,101 +513,108 @@ def mat(key):
 # --- the pieces --------------------------------------------------------------------------------------------------
 
 FAULD_T = 0.009
+PLATE_THETA = math.radians(72)     # the breastplate's sides at most, from the front
+FAULD_THETA = math.radians(66)
+STRAP_W, STRAP_T = 0.030, 0.004
+STRAP_ROWS = (0.2, 0.56)           # where the straps leave the breastplate's sides, up its height
 
 
-def fauld_outline(theta):
-    """The fauld's bottom and top heights by angle (its top tucks under the breastplate's bottom)."""
-    s = (theta / THETA) ** 2
+def fauld_outline(u):
+    """The fauld's bottom and top heights across it (its top tucks under the breastplate's bottom)."""
+    s = u ** 2
     return 1.000 + 0.04 * s, 1.108 + 0.06 * s
 
 
-def plate_outline(theta):
-    """The breastplate's bottom and top heights by angle: a scooped neckline, the sides curving up to the arms."""
-    s = (theta / THETA) ** 2
-    return 1.085 + 0.06 * s, 1.475 - 0.06 * np.exp(-(theta / 0.42) ** 2) + 0.02 * s - 0.03 * s * s
+def plate_outline(u):
+    """The breastplate's bottom and top heights across it: a scooped neckline under the collar, the sides curving
+    up toward the arms."""
+    s = u ** 2
+    return 1.085 + 0.06 * s, 1.475 - 0.06 * np.exp(-(2.99 * u) ** 2) + 0.02 * s - 0.03 * s * s
 
 
-def shell(theta, outline, tree, knots_deg, knots_v):
-    bottom, top = outline(theta)
-    v = np.linspace(0.0, 1.0, NY)
-    Y = bottom[:, None] + (top - bottom)[:, None] * v[None, :]
-    smooth, floor, hits = surface(tree, theta, Y)
-    kj = sorted({int(round(x * (NY - 1))) for x in knots_v})
-    r = facet(smooth, floor, knot_index(theta, knots_deg), kj)
-    return Y, r, floor, hits
-
-
-def rim_loop(theta, Y, r, out):
+def rim_loop(TH, Y, r, out):
     """The outline's points (bottom, right, top, left) pushed out to the rim's centre, and their outward rays."""
     nt, ny = Y.shape
     idx = [(i, 0) for i in range(nt)] + [(nt - 1, j) for j in range(1, ny)] + \
           [(i, ny - 1) for i in range(nt - 2, -1, -1)] + [(0, j) for j in range(ny - 2, 0, -1)]
-    D = directions(theta)
-    P = points(theta, Y, r + out)
+    D = directions(TH)
+    P = points(TH, Y, r + out)
     idx = idx[::2]                                             # every other grid point is plenty for a rim
-    return np.array([P[i, j] for i, j in idx]), np.array([D[i] for i, j in idx])
+    return np.array([P[i, j] for i, j in idx]), np.array([D[i, j] for i, j in idx])
 
 
-def breastplate(tree):
-    theta = np.linspace(-THETA, THETA, NT)
-    Y, r, floor, hits = shell(theta, plate_outline, tree, range(-72, 73, 12), (0, 0.25, 0.5, 0.75, 1))
-    # over the fauld where they overlap
-    _, ftop = fauld_outline(theta)
-    over = Y < ftop[:, None] + 0.004
-    r = np.where(over, np.maximum(r, floor + FAULD_T + 0.004), r)
-    D = directions(theta)
-    # kept below the unit's nozzles close round it (never into the body)
-    rel = points(theta, Y, r) - DU_T
+def at_u(u):
+    return int(round((u + 1) / 2 * (NT - 1)))
+
+
+def surface_point(P, D, i, j, out=0.0):
+    """A grid point pushed out along its ray by out, and the ray (the surface's rough normal)."""
+    return P[i, j] + D[i, j] * out, D[i, j]
+
+
+def box(bm, center, axes, size):
+    """A box at center with edges along the three axes (unit vectors) and these lengths."""
+    m = Matrix.Identity(4)
+    for c in range(3):
+        for rw in range(3):
+            m[rw][c] = axes[c][rw] * size[c]
+        m[c][3] = center[c]
+    bmesh.ops.create_cube(bm, size=1.0, matrix=m)
+
+
+def breastplate(trees):
+    tree, arms = trees["torso"], trees["arms"]
+    TH, Y, r, floor, hits, lim = shell(plate_outline, tree, arms, PLATE_THETA, np.linspace(-1, 1, 13),
+                                       (0, 0.25, 0.5, 0.75, 1))
+    _, ftop = fauld_outline(U)                                 # over the fauld where they overlap
+    r = np.where(Y < ftop[:, None] + 0.004, np.maximum(r, floor + FAULD_T + 0.004), r)
+    D = directions(TH)
+    rel = points(TH, Y, r) - DU_T                              # kept below the unit's nozzles close round it
     h = rel @ UP
     rho = np.linalg.norm(rel - h[..., None] * UP, axis=-1)
-    du = np.maximum(D @ UP, 0.3)[:, None]
-    w = np.clip((UNIT_R + 0.045 - rho) / 0.03, 0.0, 1.0)        # full within the unit's reach, fading out
+    du = np.maximum(D @ UP, 0.3)
+    w = np.clip((UNIT_R + 0.045 - rho) / 0.03, 0.0, 1.0)
     r = np.maximum(r - w * np.clip(h - CLEAR_H, 0, None) / du, floor)
-    P = points(theta, Y, r)
+    P = points(TH, Y, r)
     rel = P - DU_T
     h = rel @ UP
     rho = np.linalg.norm(rel - h[..., None] * UP, axis=-1)
-    mid = lambda a: 0.5 * (a[:-1] + a[1:])
-    tmid = mid(theta)
+    umid = 0.5 * (U[:-1] + U[1:])
     rho_f = 0.25 * (rho[:-1, :-1] + rho[1:, :-1] + rho[:-1, 1:] + rho[1:, 1:])
     seam = np.zeros((NT - 1, NY - 1), bool)
-    for deg in (0.0, 48.0, -48.0):                             # one face column each
-        seam[int(np.argmin(np.abs(tmid - math.radians(deg))))] = True
+    for x in (0.0, 0.667, -0.667):                             # one face column each
+        seam[int(np.argmin(np.abs(umid - x)))] = True
     hole = rho_f < HOLE_R
-    print("ARMOUR breastplate: %.0f%% rays hit, radius %.3f-%.3f m" % (100 * hits, r.min(), r.max()))
+    print("ARMOUR breastplate: %.0f%% rays hit, radius %.3f-%.3f m, sides %.0f-%.0f degrees" % (
+        100 * hits, r.min(), r.max(), math.degrees(lim.min()), math.degrees(lim.max())))
 
     parts = []
     bm = bmesh.new()
     grid_bm(bm, P, ~seam & ~hole)
     parts.append(("plate", make("plate", bm, mat("paint")), dict(thickness=THICK, flat=True, dissolve=0.3)))
     bm = bmesh.new()                                           # dark backing under the seams
-    grid_bm(bm, points(theta, Y, r + 0.002), seam & ~hole)
+    grid_bm(bm, points(TH, Y, r + 0.002), seam & ~hole)
     parts.append(("seams", make("seams", bm, mat("black")), dict(thickness=0.003, flat=True)))
     bm = bmesh.new()
-    pts, out = rim_loop(theta, Y, r, THICK * 0.5)
+    pts, out = rim_loop(TH, Y, r, THICK * 0.5)
     tube(bm, pts, out, RIM_R)
     parts.append(("rim", make("rim", bm, mat("paint")), {}))
-    # bolts: along the side seams and at the upper and lower corners
-    bm = bmesh.new()
-    for deg in (-48, 48):
-        i = int(np.argmin(np.abs(theta - math.radians(deg + (2.5 if deg > 0 else -2.5)))))
+    bm = bmesh.new()                                           # bolts: along the side seams and at the corners
+    for x in (-0.667, 0.667):
+        i = at_u(x + (0.035 if x > 0 else -0.035))
         for v in (0.18, 0.5, 0.82):
             j = int(round(v * (NY - 1)))
             if rho[i, j] > UNIT_R + 0.02:
-                c, n = surface_point(P, theta, i, j, THICK)
-                hexbolt(bm, c, n)
-    for deg, v in ((-62, 0.12), (62, 0.12), (-60, 0.86), (60, 0.86)):
-        i, j = int(np.argmin(np.abs(theta - math.radians(deg)))), int(round(v * (NY - 1)))
-        c, n = surface_point(P, theta, i, j, THICK)
-        hexbolt(bm, c, n)
+                hexbolt(bm, *surface_point(P, D, i, j, THICK))
+    for x, v in ((-0.86, 0.12), (0.86, 0.12), (-0.83, 0.86), (0.83, 0.86)):
+        hexbolt(bm, *surface_point(P, D, at_u(x), int(round(v * (NY - 1))), THICK))
     parts.append(("bolts", make("bolts", bm, mat("metal")), {}))
-    # hazard triangles beside the unit's upper corners (the vanilla suit's own markings)
-    bm = bmesh.new()
+    bm = bmesh.new()                                           # hazard triangles beside the unit's upper corners
     for side in (-1, 1):
-        want = unit_pos((side * -0.17, 0.0, -0.16))          # up and out from the unit's corner, in its frame
+        want = unit_pos((side * -0.17, 0.0, -0.16))
         d2 = np.linalg.norm(P - want, axis=-1)
         i, j = np.unravel_index(np.argmin(d2), d2.shape)
-        c, n = surface_point(P, theta, i, j, THICK + 0.001)
+        c, n = surface_point(P, D, i, j, THICK + 0.001)
         upv = np.array([0.0, 1.0, 0.0]) - n * n[1]
         upv /= np.linalg.norm(upv)
         rt = np.cross(upv, n)
@@ -543,30 +623,92 @@ def breastplate(tree):
         f = bm.faces.new([bm.verts.new(tuple(p)) for p in tri])
         bmesh.ops.solidify(bm, geom=[f], thickness=-0.002)
     parts.append(("hazard", make("hazard", bm, mat("yellow")), dict(flat=True)))
-    parts.append(("mount", mount(P, h, rho), dict(bevel=0.002)))
+    parts += straps(trees, TH, Y, r, lim)
+    parts.append(("mount", mount(P, h), dict(bevel=0.002)))
+    if not POD:
+        parts.append(("braces", braces(P, h), dict(bevel=0.0015)))
     parts += chest_unit()
     return parts
 
 
-def mount(P, h, rho):
+def straps(trees, TH, Y, r, lim):
+    """Straps from under each side of the plate round the body: all the way round where nothing is in the way
+    (a bare torso), or until they meet something on the back (a backpack), where they end under it. Each has a
+    bracket where it leaves the plate and a buckle a little further on."""
+    tree, body = trees["torso"], trees["body"]
+    parts = []
+    band, fittings = bmesh.new(), bmesh.new()
+    step = math.radians(3)
+    for v in STRAP_ROWS:
+        j = int(round(v * (NY - 1)))
+        y = Y[-1, j]
+        start = lim[j] - math.radians(7)                       # tucked under the plate's edge
+        phi = np.arange(start, 2 * math.pi - start + 1e-6, step)
+        rows = np.array([y - STRAP_W / 2, y + STRAP_W / 2])
+        PH = np.repeat(phi[:, None], 2, 1)
+        YY = np.repeat(rows[None, :], len(phi), 0)
+        torso = cast(tree, PH, YY)
+        whole = cast(body, PH, YY)
+        blocked = np.any(np.isfinite(whole) & (~np.isfinite(torso) | (whole > np.where(np.isfinite(torso), torso, 0)
+                                                                          + 0.025)), axis=1)
+        base = np.where(np.isfinite(torso), torso, -np.inf)
+        closed = shrink(grow(base, 5), 5)
+        closed = fill(np.where(np.isfinite(closed), closed, np.nan))
+        rr = np.maximum(blur(closed, 3, 3), np.where(np.isfinite(torso), torso, closed)) + 0.004
+        rr = np.repeat(rr.max(1, keepdims=True), 2, 1)          # level across the band
+        segments = []
+        if not blocked.any():
+            segments.append(np.arange(len(phi)))               # all the way round
+        else:
+            first = int(np.argmax(blocked))
+            segments.append(np.arange(0, max(first, 2)))       # this side, then its mirror
+            segments.append(np.arange(len(phi) - 1, len(phi) - 1 - max(first, 2), -1)[::-1])
+        for seg in segments:
+            P = points(PH[seg], YY[seg], rr[seg])
+            grid_bm(band, P, np.ones((len(seg) - 1, 1), bool))
+        # bracket at each side of the plate, a buckle a little round from it
+        for side in (1, -1):
+            for at, kind in ((lim[j], "bracket"), (lim[j] + math.radians(22), "buckle")):
+                k = int(np.argmin(np.abs(phi - (at if side > 0 else 2 * math.pi - at))))
+                if blocked.any() and not any(k in seg for seg in segments):
+                    continue
+                d = directions(np.array(phi[k]))
+                t = np.cross(np.array([0.0, 1.0, 0.0]), d)
+                upv = np.array([0.0, 1.0, 0.0])
+                if kind == "bracket":
+                    rad = r[-1 if side > 0 else 0, j] + THICK * 0.5
+                    c = AXIS + upv * y + d * rad
+                    box(fittings, c, (t, upv, d), (0.028, STRAP_W + 0.014, 0.012))
+                    for dy in (-0.011, 0.011):
+                        hexbolt(fittings, c + upv * dy + d * 0.006, d, r=0.0045)
+                else:
+                    c = AXIS + upv * y + d * (rr[k, 0] + STRAP_T * 0.5)
+                    for dt in (-0.009, 0.009):                  # the frame's two uprights and two bars
+                        box(fittings, c + t * dt, (t, upv, d), (0.004, STRAP_W + 0.012, 0.008))
+                    for dy in (-(STRAP_W / 2 + 0.004), STRAP_W / 2 + 0.004):
+                        box(fittings, c + upv * dy, (t, upv, d), (0.022, 0.004, 0.008))
+    parts.append(("straps", make("straps", band, mat("rubber")), dict(thickness=STRAP_T, flat=False)))
+    parts.append(("strap fittings", make("strap_fittings", fittings, mat("metal")), {}))
+    return parts
+
+
+def mount(P, h):
     """A tapered octagonal mount from the plate up to the unit's flange, following the plate's height at each point
     of its foot (the unit stands where the game puts the flames, off the body by however much that body needs)."""
     rel = P - DU_T
-    lx = rel @ unit_dir((1, 0, 0))
-    lz = rel @ unit_dir((0, 0, 1))
-    flat_pts = np.stack([lx.ravel(), lz.ravel()], 1)
+    flat_pts = np.stack([(rel @ unit_dir((1, 0, 0))).ravel(), (rel @ unit_dir((0, 0, 1))).ravel()], 1)
     hs = h.ravel()
     ang = [math.radians(22.5 + 45 * k) for k in range(8)]
     ring = []
-    for k in range(8):                                            # 4 points per side: the foot follows the plate
+    for k in range(8):                                         # 4 points per side: the foot follows the plate
+        a0, a1 = ang[k], ang[(k + 1) % 8]
         for t in range(4):
-            a0, a1 = ang[k], ang[(k + 1) % 8]
-            c = (np.array([math.cos(a0), math.sin(a0)]) * (1 - t / 4) + np.array([math.cos(a1), math.sin(a1)]) * (t / 4))
-            ring.append(c)
+            ring.append(np.array([math.cos(a0), math.sin(a0)]) * (1 - t / 4) +
+                        np.array([math.cos(a1), math.sin(a1)]) * (t / 4))
     bm = bmesh.new()
     top, foot = [], []
     for c in ring:
-        top.append(bm.verts.new(tuple(unit_pos((c[0] * FLANGE_R, UNIT_BACK + 0.004, c[1] * FLANGE_R)))))
+        top.append(bm.verts.new(tuple(unit_pos((c[0] * MOUNT_TOP_R, UNIT_BACK + 0.004, c[1] * MOUNT_TOP_R)))))
         fx, fz = c * MOUNT_R
         near = np.argmin(np.sum((flat_pts - (fx, fz)) ** 2, axis=1))
         fh = min(hs[near] + THICK * 0.5 - 0.015, UNIT_BACK - 0.004)
@@ -575,6 +717,30 @@ def mount(P, h, rho):
     for k in range(n):
         bm.faces.new((foot[k], foot[(k + 1) % n], top[(k + 1) % n], top[k]))
     return make("mount", bm, mat("paint"))
+
+
+def braces(P, h):
+    """Four diagonal struts from the unit's back corners down to the plate (a unit on a slim neck)."""
+    rel = P - DU_T
+    flat_pts = np.stack([(rel @ unit_dir((1, 0, 0))).ravel(), (rel @ unit_dir((0, 0, 1))).ravel()], 1)
+    hs = h.ravel()
+    bm = bmesh.new()
+    for k in range(4):
+        a = math.radians(45 + 90 * k)
+        cdir = np.array([math.cos(a), math.sin(a)])
+        top = unit_pos((cdir[0] * (UNIT_R - 0.03), UNIT_BACK + 0.006, cdir[1] * (UNIT_R - 0.03)))
+        fx, fz = cdir * (UNIT_R + 0.03)
+        d2 = np.sum((flat_pts - (fx, fz)) ** 2, axis=1)
+        near = np.argmin(d2)
+        if d2[near] > 0.015 ** 2:                              # its foot would miss the plate (past an edge)
+            continue
+        foot = unit_pos((fx, min(hs[near] + THICK * 0.5, UNIT_BACK - 0.01), fz))
+        axis = top - foot
+        length = float(np.linalg.norm(axis))
+        m = frame((top + foot) / 2, axis / length) @ Matrix.Diagonal((0.014, 0.014, length + 0.01, 1.0))
+        bmesh.ops.create_cube(bm, size=1.0, matrix=m)
+        hexbolt(bm, foot + unit_dir((0, 1, 0)) * 0.004, unit_dir((0, 1, 0)), r=0.006)
+    return make("braces", bm, mat("dark"))
 
 
 def chest_unit():
@@ -599,7 +765,7 @@ def chest_unit():
     cut(bezel, c, mat("black"))
     parts.append(("bezel", bezel, dict(bevel=0.002)))
     bm = bmesh.new()
-    octagon_prism(bm, FLANGE_R, UNIT_BACK - 0.002, UNIT_BACK + 0.014, unit_pos)
+    octagon_prism(bm, FLANGE_R, UNIT_BACK - 0.002, UNIT_BACK + 0.012, unit_pos)
     parts.append(("flange", make("flange", bm, mat("dark")), dict(bevel=0.002)))
     bm = bmesh.new()                                           # lips, vanes, hub, bolts
     torus(bm, unit_pos((0, BEZEL_TOP + 0.001, 0)), unit_dir((0, 1, 0)), NOZZLE_R + 0.004, 0.004)
@@ -615,29 +781,30 @@ def chest_unit():
     cylinder(bm, unit_pos((0, NOZZLE_FLOOR + 0.004, 0)), unit_dir((0, 1, 0)), 0.017, 0.012, 0.008, segs=16)
     for k in range(8):
         a = math.radians(22.5 + 45 * k)
-        hexbolt(bm, unit_pos((0.122 * math.cos(a), BEZEL_TOP, 0.122 * math.sin(a))), unit_dir((0, 1, 0)))
+        br = BEZEL_R - 0.016
+        hexbolt(bm, unit_pos((br * math.cos(a), BEZEL_TOP, br * math.sin(a))), unit_dir((0, 1, 0)))
     parts.append(("fittings", make("fittings", bm, mat("metal")), {}))
     return parts
 
 
-def fauld(tree):
-    theta = np.linspace(-math.radians(66), math.radians(66), NT)
-    Y, r, floor, hits = shell(theta, fauld_outline, tree, range(-66, 67, 11), (0, 0.5, 1))
-    P = points(theta, Y, r)
-    print("ARMOUR fauld: %.0f%% rays hit, radius %.3f-%.3f m" % (100 * hits, r.min(), r.max()))
+def fauld(trees):
+    TH, Y, r, floor, hits, lim = shell(fauld_outline, trees["torso"], trees["arms"], FAULD_THETA,
+                                       np.linspace(-1, 1, 13), (0, 0.5, 1))
+    P = points(TH, Y, r)
+    D = directions(TH)
+    print("ARMOUR fauld: %.0f%% rays hit, radius %.3f-%.3f m, sides %.0f-%.0f degrees" % (
+        100 * hits, r.min(), r.max(), math.degrees(lim.min()), math.degrees(lim.max())))
     parts = []
     bm = bmesh.new()
     grid_bm(bm, P, np.ones((NT - 1, NY - 1), bool))
     parts.append(("fauld", make("fauld", bm, mat("paint")), dict(thickness=FAULD_T, flat=True, dissolve=0.3)))
     bm = bmesh.new()
-    pts, out = rim_loop(theta, Y, r, FAULD_T * 0.5)
+    pts, out = rim_loop(TH, Y, r, FAULD_T * 0.5)
     tube(bm, pts, out, RIM_R * 0.85)
     parts.append(("rim", make("rim", bm, mat("paint")), {}))
     bm = bmesh.new()
-    for deg in (-50, -16, 16, 50):
-        i = int(np.argmin(np.abs(theta - math.radians(deg))))
-        c, n = surface_point(P, theta, i, NY // 2, FAULD_T)
-        hexbolt(bm, c, n)
+    for x in (-0.76, -0.24, 0.24, 0.76):
+        hexbolt(bm, *surface_point(P, D, at_u(x), NY // 2, FAULD_T))
     parts.append(("bolts", make("bolts", bm, mat("metal")), {}))
     return parts
 
@@ -663,10 +830,10 @@ def main():
     main_col = seut_collections.get_collections(scene)["main"][0]
 
     bone_name, build = PIECES[PIECE]
-    tree, _ = torso_tree(DU_T, 0.15)
+    trees = body_trees()
     bone = bone_matrix(bone_name)
     objs = []
-    for _, o, opts in build(tree):
+    for _, o, opts in build(trees):
         to_blender(o.data, bone)
         finish(o, **opts)
         bpy.context.scene.collection.objects.unlink(o)
