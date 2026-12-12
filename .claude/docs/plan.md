@@ -226,6 +226,10 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      - **Types:** Ion (electric, strong in space, weak in atmosphere), Hydrogen, and a high-performance O2+H2 type
        that burns both. Each is a line with tiers that differ in thrust, fuel use and flame colour.
      - **The Pack sets the type** (fuel, flame colour); armour thrusters add thrust and nozzles in the Pack's type.
+     - **Thrusters sit on the armour** (user, 2026-12-12): on a model whose jetpack dummies stand off the body (the
+       skeleton), the units sit on the armour, not out at the dummies. Their nozzles go in each piece's
+       `.nozzles.json` so the client plugin can move the flames there; until then such a model's flames show in
+       front of its units.
      - **Without the plugin:** flames stay at the game's pods and the armour hides its own nozzles. The thruster
        stats are tracked and labelled as needing the plugin, like the jetpack stats now.
      - **With the client plugin:** the armour shows its nozzles with their own flames. The plugin may also hide the
