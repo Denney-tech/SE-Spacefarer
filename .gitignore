@@ -15,3 +15,4 @@ desktop.ini
 CLAUDE.local.md
 .claude/settings.local.json
 tools/armour/out/
+__pycache__/
