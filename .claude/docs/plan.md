@@ -93,6 +93,11 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
       non-DLC skinned parts can't be equipped by players there** (user).
     - A verified skin is remembered for the identity for `SkinMemoryHours` (default 24 real hours); wearing it in
       the wardrobe again renews it. The gear screen shows when each lapses.
+    - **Proof per equip with the client plugin** (user, 2026-12-11): a mod can't make the game sign data (Steam is
+      `MyGameService`; `MyCharacter.RefreshAssetModifiers` isn't whitelisted and signs only skins worn from the
+      wardrobe). The client plugin asks Steam for that skin's signed data on every equip and sends it with the
+      request; the server plugin verifies it on dedicated servers, the host's client plugin on listen hosts and in
+      single player. Without the client plugin, the wardrobe proof above applies.
   - A refused part stays unequipped. Each client rewrites the skinned parts' descriptions at load, so the inventory
     tooltip says why for that player (the game's own `GetRequiredDLCTooltip` wording for DLCs).
 - **Later** (user, 2026-12-11): rarer skins only at higher tiers (a rare skin always the more valuable part), small
