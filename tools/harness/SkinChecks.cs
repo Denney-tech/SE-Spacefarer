@@ -183,6 +183,11 @@ namespace Spacefarer.Harness
 			returns.Clear();
 			worn = EquipmentRules.Reconcile(catalog, items, null, returns, null);
 			Check.Equal("SF_FieldSuit_Lava_Mk1", worn[GearSlot.Suit], "with no check (bots), any skin is worn");
+
+			returns.Clear();
+			worn = EquipmentRules.Reconcile(catalog, items, before, returns, plainOnly, p => p.Skin != null);
+			Check.That(worn[GearSlot.Suit] == null && worn[GearSlot.Boots] == "SF_FieldBoots_Mk1", "a held skinned part isn't worn, even one worn before; plain parts are");
+			Check.Equal(0, returns.Count, "and nothing held goes back, extra copies included");
 		}
 
 		/// <summary>True when <paramref name="from"/> is <paramref name="to"/>'s line and skin one level down.</summary>

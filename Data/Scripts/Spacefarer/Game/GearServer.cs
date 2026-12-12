@@ -215,6 +215,13 @@ namespace Spacefarer.Game
 			info.Amount *= body.Levers.DamageMultiplier(info.Type.String);
 		}
 
+		/// <summary>True for a skinned part on a body whose arrival hasn't been checked yet (<see cref="Vet"/>): it waits,
+		/// neither worn (no stats) nor sent back.</summary>
+		private static bool Held(WornBody body, GearPart part)
+		{
+			return body.Unvetted && part.Skin != null;
+		}
+
 		private static int IndexOf(IMyInventory inventory, uint itemId)
 		{
 			for (var i = 0; i < inventory.ItemCount; i++)
@@ -409,8 +416,9 @@ namespace Spacefarer.Game
 
 		/// <summary>
 		/// Checks the skinned parts a body arrived wearing (a loaded world, a body built again), which no check has passed
-		/// on this server. It waits until the body's player is online, because the game's DLC check needs the player
-		/// there; bodies with no player aren't checked. The wardrobe's skins are read first, so a skin picked there counts.
+		/// on this server and which are held until then (<see cref="Held"/>). It waits until the body's player is online,
+		/// because the game's DLC check needs the player there; bodies with no player aren't checked. The wardrobe's skins
+		/// are read first, so a skin picked there counts.
 		/// </summary>
 		private void Vet(WornBody body, List<string> notes)
 		{
@@ -424,21 +432,10 @@ namespace Spacefarer.Game
 			}
 
 			body.Unvetted = false;
-			if (steamId == 0 || !body.Loadout.Worn().Any(id => Catalog.Part(id) != null && Catalog.Part(id).Skin != null))
-				return;
-			if (CanProveSkins)
+			if (steamId != 0 && CanProveSkins)
 				RenewProofs(body);
 
-			// Only the plain parts count as worn before, so every skinned one meets the check as if just put on.
-			var plain = new Loadout();
-			foreach (var id in body.Loadout.Worn())
-			{
-				var part = Catalog.Part(id);
-				if (part != null && part.Skin == null)
-					plain.Equip(part);
-			}
-
-			body.Loadout = plain;
+			// The held skinned parts now meet the check as if just put on.
 			Check(body, notes);
 		}
 
@@ -476,7 +473,7 @@ namespace Spacefarer.Game
 
 			// Levels at once, as phase 1's takeover did; what doesn't belong moves out at the next check.
 			Read(tracked);
-			tracked.Loadout = EquipmentRules.Reconcile(Catalog, m_equipment, null, m_returns);
+			tracked.Loadout = EquipmentRules.Reconcile(Catalog, m_equipment, null, m_returns, null, part => Held(tracked, part));
 			Apply(tracked);
 			return tracked;
 		}
@@ -528,7 +525,7 @@ namespace Spacefarer.Game
 			if (equipment == null || own == null)
 				return;
 			Read(body);
-			var kept = EquipmentRules.Reconcile(Catalog, m_equipment, body.Loadout, m_returns, part => Access(body, part) == SkinAccess.Allowed);
+			var kept = EquipmentRules.Reconcile(Catalog, m_equipment, body.Loadout, m_returns, part => Access(body, part) == SkinAccess.Allowed, part => Held(body, part));
 			foreach (var back in m_returns)
 			{
 				var item = m_equipment.Find(i => i.ItemId == back.ItemId);

@@ -106,6 +106,26 @@ namespace Spacefarer.Scenarios
 			field.SetValue(server, Activator.CreateInstance(field.FieldType));
 		}
 
+		/// <summary>True while the body's arrival check waits (its skinned parts held).</summary>
+		public static bool Unvetted(long entityId)
+		{
+			var server = Server();
+			var body = ((IDictionary)server.GetType().GetField("m_bodies", Any).GetValue(server))[entityId];
+			return body != null && (bool)body.GetType().GetField("Unvetted").GetValue(body);
+		}
+
+		/// <summary>
+		/// Lets the arrival check of the body with <paramref name="entityId"/> go ahead as if its player had come online
+		/// (a stand-in player never does): the held skinned parts meet the check at the next update.
+		/// </summary>
+		public static void PlayerOnline(long entityId)
+		{
+			var server = Server();
+			var body = ((IDictionary)server.GetType().GetField("m_bodies", Any).GetValue(server))[entityId];
+			body.GetType().GetField("Unvetted").SetValue(body, false);
+			body.GetType().GetField("Dirty").SetValue(body, true);
+		}
+
 		/// <summary>True when the mod tracks the body with <paramref name="entityId"/>.</summary>
 		public static bool Tracks(long entityId)
 		{

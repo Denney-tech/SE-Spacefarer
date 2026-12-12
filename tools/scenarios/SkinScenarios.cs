@@ -67,6 +67,13 @@ namespace Spacefarer.Scenarios
 			}
 
 			yield return 15;
+			Check(ModHooks.Unvetted(body.EntityId), "the body's arrival check waits for its player to come online");
+			Check(new[] { "SF_FieldSuit_Miner_Mk1", "SF_FieldHelmet_Assault_Mk1", "SF_WorkGloves_Lava_Mk1", "SF_FieldBoots_Tuxedo_Mk1" }.All(p => Bodies.Count(worn, p) == 1),
+				"meanwhile its skinned parts are held: neither worn nor sent back");
+			Check(ModHooks.Sheet(body.EntityId).IndexOf("_Mk1", StringComparison.Ordinal) < 0, "and give no stats (the sheet lists no part)");
+
+			ModHooks.PlayerOnline(body.EntityId);
+			yield return 15;
 			Check(Bodies.Count(worn, "SF_FieldSuit_Miner_Mk1") == 1, "a Miner suit is worn with Economy owned (the game's DLC check)");
 			Check(Bodies.Count(worn, "SF_FieldBoots_Tuxedo_Mk1") == 1, "Tuxedo boots are worn: the game gives that skin to every owner");
 			Check(Bodies.Count(own, "SF_FieldHelmet_Assault_Mk1") == 1 && Bodies.Count(worn, "SF_FieldHelmet_Assault_Mk1") == 0, "an Assault helmet goes back without Warfare 1");
