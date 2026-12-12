@@ -12,8 +12,14 @@ namespace Spacefarer.Core
 		public const int MaxLevels = 10;
 		public const int MaxRarity = 4;
 
+		/// <summary>The largest <see cref="GearPieceXml.Scale"/>, and the farthest a piece sits from its bone, in metres.</summary>
+		public const float MaxPieceScale = 4f;
+		public const float MaxPieceReach = 2f;
+
 		/// <summary>The part type id every gear item uses.</summary>
 		public const string PartTypeId = "PhysicalObject";
+
+		private static readonly char[] Spaces = { ' ', '\t' };
 
 		private readonly Dictionary<string, GearPart> m_parts = new Dictionary<string, GearPart>();
 		private readonly Dictionary<string, GearSet> m_sets = new Dictionary<string, GearSet>();
@@ -141,6 +147,105 @@ namespace Spacefarer.Core
 			}
 
 			return result;
+		}
+
+		/// <summary>The line's pieces, checked; null (with the reason in <paramref name="errors"/>) if any is wrong.</summary>
+		private static List<GearPiece> Pieces(GearLineXml xml, GearSlot slot, string where, List<string> errors)
+		{
+			var result = new List<GearPiece>();
+			foreach (var piece in xml.Pieces ?? new List<GearPieceXml>())
+			{
+				if (piece == null)
+				{
+					errors.Add(where + "an empty Piece entry");
+					return null;
+				}
+
+				if (!GearSlots.IsModelSlot(slot))
+				{
+					errors.Add(where + "only Armour and Pack lines wear Pieces, not " + slot);
+					return null;
+				}
+
+				if (piece.Level < 1 || piece.Level > xml.Levels)
+				{
+					errors.Add(where + "a Piece's Level must be 1 to " + xml.Levels + ", not " + piece.Level);
+					return null;
+				}
+
+				if (string.IsNullOrEmpty(piece.Model) || !piece.Model.EndsWith(".mwm", StringComparison.OrdinalIgnoreCase))
+				{
+					errors.Add(where + "a Piece needs a Model ending in .mwm, not '" + piece.Model + "'");
+					return null;
+				}
+
+				if (string.IsNullOrEmpty(piece.Bone))
+				{
+					errors.Add(where + "Piece " + piece.Model + " needs a Bone");
+					return null;
+				}
+
+				float[] pos, rot;
+				if (!Numbers(piece.Pos, out pos) || !Numbers(piece.Rot, out rot))
+				{
+					errors.Add(where + "Piece " + piece.Model + ": Pos and Rot are three numbers each ('0 0.1 0')");
+					return null;
+				}
+
+				if (Math.Abs(pos[0]) > MaxPieceReach || Math.Abs(pos[1]) > MaxPieceReach || Math.Abs(pos[2]) > MaxPieceReach)
+				{
+					errors.Add(where + "Piece " + piece.Model + " sits more than " + MaxPieceReach + " m from its bone");
+					return null;
+				}
+
+				if (!(piece.Scale > 0f && piece.Scale <= MaxPieceScale))
+				{
+					errors.Add(where + "Piece " + piece.Model + ": Scale must be above 0 and at most " + MaxPieceScale);
+					return null;
+				}
+
+				result.Add(new GearPiece
+				{
+					Model = piece.Model,
+					Bone = piece.Bone,
+					Level = piece.Level,
+					Matrix = GearPiece.Place(pos[0], pos[1], pos[2], rot[0], rot[1], rot[2], piece.Scale),
+				});
+			}
+
+			return result;
+		}
+
+		private static List<GearPiece> PiecesAt(List<GearPiece> pieces, int level)
+		{
+			var result = new List<GearPiece>();
+			foreach (var piece in pieces)
+			{
+				if (piece.Level <= level)
+					result.Add(piece);
+			}
+
+			return result;
+		}
+
+		/// <summary>Three finite numbers separated by spaces, read with the invariant culture.</summary>
+		private static bool Numbers(string text, out float[] values)
+		{
+			values = null;
+			if (string.IsNullOrEmpty(text))
+				return false;
+			var words = text.Split(Spaces, StringSplitOptions.RemoveEmptyEntries);
+			if (words.Length != 3)
+				return false;
+			var result = new float[3];
+			for (var i = 0; i < 3; i++)
+			{
+				if (!float.TryParse(words[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out result[i]) || !IsFinite(result[i]))
+					return false;
+			}
+
+			values = result;
+			return true;
 		}
 
 		private static bool SplitItem(string item, out string type, out string subtype)
@@ -294,6 +399,10 @@ namespace Spacefarer.Core
 				stats.Add(stat);
 			}
 
+			var pieces = Pieces(xml, slot, where, errors);
+			if (pieces == null)
+				return;
+
 			var craft = Costs(xml.Craft, where + "Craft", errors);
 			var upgrade = Costs(xml.Upgrade, where + "Upgrade", errors);
 			if (craft == null || upgrade == null)
@@ -357,6 +466,7 @@ namespace Spacefarer.Core
 					NextId = level < xml.Levels ? PartId(xml.Id, level + 1) : null,
 					Cost = level == 1 ? Amounts(craft, 1) : Amounts(upgrade, level),
 					BuildSeconds = level == 1 ? xml.CraftSeconds : xml.UpgradeSeconds,
+					Pieces = PiecesAt(pieces, level),
 				});
 			}
 

@@ -56,5 +56,9 @@ namespace Spacefarer.Core
 
 		[XmlElement("Upgrade")]
 		public List<GearCostXml> Upgrade = new List<GearCostXml>();
+
+		/// <summary>Models worn on bones (Armour and Pack lines only).</summary>
+		[XmlElement("Piece")]
+		public List<GearPieceXml> Pieces = new List<GearPieceXml>();
 	}
 }

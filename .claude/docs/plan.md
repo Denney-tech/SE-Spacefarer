@@ -186,6 +186,15 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      equipment inventory and painted with the suit colour. Placement is set in `Gear.xml`; `tools/gen` writes the
      matrices for SE Character Viewer so pieces are reviewed in shots before the game.
    - **3b, skinned parts:** the Steam-skin rules above (fixed skin per part, drawing, equip checks, tooltips).
+   - **3a built** (2026-12-11): `Piece` entries in `Gear.xml` (`Core/GearPiece`, the placement matrix worked out once
+     in Core, so the mod and the viewer use the same numbers); `Game/GearLooks` on every client places plain unsynced
+     entities each frame (`Draw`) at piece x bone (`MySkinnedEntity.BoneAbsoluteTransforms`) x body, with the suit
+     colour, hidden for the local body in first person. Pieces come from the game's item meshes (tanks, power cell,
+     Prototech thrusters and capacitor; steel and interior plates, metal grid, Prototech panels), placed by viewer
+     shots. The scenarios check the game's XML reader keeps every piece.
+   - **Untested until the user plays it:** everything drawn in game (placement against the game's own bone poses,
+     colour, first-person hiding, other players' bodies, bodies streaming in and out, a body changing model in the
+     wardrobe), and the frame cost with many bodies.
 4. **Offline rendering:** the viewer and `dump-character` are built (SE Character Viewer, 2026-12-11). Left for this
    mod: mounting Spacefarer and its plugins in the viewer, and render checks for each part, once phase 3 has parts.
 5. **Steam skins as gear:** themed stats per set, set and rarity bonuses, cosmetic overrides (the parts themselves
