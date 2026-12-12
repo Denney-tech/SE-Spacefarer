@@ -21,7 +21,7 @@ namespace Spacefarer.Scenarios
 			var catalogue = GameLogLines("Spacefarer: catalogue: ");
 			foreach (var line in catalogue)
 				Log(line.Trim());
-			Check(catalogue.Any(l => l.Contains("30 parts, 1 sets, 0 errors")), "the mod read Gear.xml: 30 parts, 1 set, no errors");
+			Check(catalogue.Any(l => l.Contains("1000 parts, 194 skins, 1 sets, 0 errors")), "the mod read Gear.xml and Skins.xml: 1000 parts, 194 skins, 1 set, no errors");
 			Check(GameLogLines("Spacefarer: settings: GearOnDeath Drop, SkinMemoryHours 24, ArmourCapPercent 75").Count > 0, "default settings written and logged");
 
 			// Phase 3a: the game's XML serializer keeps every Piece, with the placement .NET's reader gives it.

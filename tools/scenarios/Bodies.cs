@@ -14,7 +14,7 @@ using VRageMath;
 
 namespace Spacefarer.Scenarios
 {
-	/// <summary>Characters for the scenarios, their buffs, and the shipped catalogue.</summary>
+	/// <summary>Characters for the scenarios, their buffs, and the shipped catalogue with its skins.</summary>
 	internal static class Bodies
 	{
 		/// <summary>
@@ -129,8 +129,13 @@ namespace Spacefarer.Scenarios
 				dir = dir.Parent;
 			if (dir == null)
 				throw new InvalidOperationException("can't find the repo above " + typeof(Bodies).Assembly.Location);
+			GearCatalogXml gear;
+			SkinCatalogXml skins;
 			using (var reader = new StreamReader(Path.Combine(dir.FullName, "Data", "Spacefarer", "Gear.xml")))
-				return GearCatalog.Build((GearCatalogXml)new XmlSerializer(typeof(GearCatalogXml)).Deserialize(reader), errors);
+				gear = (GearCatalogXml)new XmlSerializer(typeof(GearCatalogXml)).Deserialize(reader);
+			using (var reader = new StreamReader(Path.Combine(dir.FullName, "Data", "Spacefarer", "Skins.xml")))
+				skins = (SkinCatalogXml)new XmlSerializer(typeof(SkinCatalogXml)).Deserialize(reader);
+			return GearCatalog.Build(gear, skins, errors);
 		}
 	}
 }

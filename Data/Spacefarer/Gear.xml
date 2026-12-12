@@ -7,6 +7,8 @@
   Piece (Armour and Pack lines, phase 3a): a game model worn on a character bone from Level up, placed in the bone's
   space by Scale, then Rot ("yaw pitch roll" degrees), then Pos ("x y z" metres). Review placements in SE Character
   Viewer: tools/gen with "looks DIR" writes each part's pieces for its "shot parts" option.
+  Skins (phase 3b): every Helmet, Suit, Gloves and Boots line also gets a part per skin in Skins.xml and level, with the
+  line's stats and costs, in the skin tabs of the Large Assembler.
 -->
 <GearCatalog>
   <RarityStepPercent>5</RarityStepPercent>

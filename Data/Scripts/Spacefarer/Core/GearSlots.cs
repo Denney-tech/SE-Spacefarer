@@ -31,6 +31,12 @@ namespace Spacefarer.Core
 			return slot == GearSlot.Armour || slot == GearSlot.Pack;
 		}
 
+		/// <summary>True for the slots drawn by changing the character's textures, which take the game's skins.</summary>
+		public static bool IsSkinSlot(GearSlot slot)
+		{
+			return slot <= GearSlot.Boots;
+		}
+
 		/// <summary>True for the slots whose stats count only while the matching tool is in hand.</summary>
 		public static bool IsTool(GearSlot slot)
 		{

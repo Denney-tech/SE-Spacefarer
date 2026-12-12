@@ -17,5 +17,6 @@
   <ItemGroup>
     <Compile Include="..\..\Data\Scripts\Spacefarer\Core\**\*.cs" />
     <Compile Include="*.cs" />
+    <Reference Include="System.Web.Extensions" />
   </ItemGroup>
 </Project>

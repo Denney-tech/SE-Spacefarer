@@ -49,7 +49,7 @@ namespace Spacefarer.Harness
 			worn = Reconcile(catalog, before, returns, new EquipmentItem(1, Part, "SF_FieldHelmet_Mk1", 2), Item(2, "SF_FieldHelmet_Mk2"));
 			Check.Equal("1:2:Replaced", Text(returns), "a replaced stack goes back whole, as replaced");
 
-			var kit = catalog.Parts.Where(p => p.Level == 3).Select((p, i) => Item((uint)i + 1, p.Id)).ToArray();
+			var kit = catalog.Parts.Where(p => p.Level == 3 && p.Skin == null).Select((p, i) => Item((uint)i + 1, p.Id)).ToArray();
 			worn = Reconcile(catalog, null, returns, kit);
 			Check.Equal(6, worn.Worn().Count(), "a full kit of six is worn");
 			Check.Equal(0, returns.Count, "and nothing goes back");

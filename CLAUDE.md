@@ -15,7 +15,8 @@ Plan: .claude/docs/plan.md (gear first; phases and the user's decisions).
   edit it; update by copying a newer release over it (Hired Hands carries the same copy).
 - `Data/Spacefarer/Gear.xml`: the gear catalogue (Spacefarer's own format, `Core/GearCatalogXml.cs`). The
   `Data/*_Spacefarer*.sbc` files are generated from it and `Core/BuffTables.cs` by `tools/gen`: edit those, rerun the
-  generator, never edit the .sbc files.
+  generator, never edit the .sbc files. `Data/Spacefarer/Skins.xml` (the game's character skins) is generated too, from
+  the game's Content; rerun the generator after a game update.
 - `Plugin/`: CometWorks server-plugin-template layout (`ClientPlugin`, `ServerPlugin`, `Shared`); read
   `Plugin/README.md`. Its descriptors list `Data/Scripts/Spacefarer/Core` as a source directory.
 
