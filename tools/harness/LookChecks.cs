@@ -64,6 +64,7 @@ namespace Spacefarer.Harness
 			Rejected("two numbers for Pos", Line("Pack", new GearPieceXml { Model = "m.mwm", Bone = "b", Pos = "0 1" }), "three numbers");
 			Rejected("a word in Rot", Line("Pack", new GearPieceXml { Model = "m.mwm", Bone = "b", Rot = "0 up 0" }), "three numbers");
 			Rejected("a piece 3 m from its bone", Line("Pack", new GearPieceXml { Model = "m.mwm", Bone = "b", Pos = "0 3 0" }), "more than 2 m");
+			Rejected("a piece 3.5 m away on the diagonal", Line("Pack", new GearPieceXml { Model = "m.mwm", Bone = "b", Pos = "2 2 2" }), "more than 2 m");
 			Rejected("Scale 0", Line("Armour", new GearPieceXml { Model = "m.mwm", Bone = "b", Scale = 0f }), "Scale must be above 0");
 			Rejected("Scale NaN", Line("Armour", new GearPieceXml { Model = "m.mwm", Bone = "b", Scale = float.NaN }), "Scale must be above 0");
 
@@ -72,10 +73,10 @@ namespace Spacefarer.Harness
 			{
 				Lines =
 				{
-					Line("Pack", new GearPieceXml { Level = 1, Model = "a.mwm", Bone = "b", Pos = "0  0.1\t0" }, new GearPieceXml { Level = 2, Model = "c.MWM", Bone = "b" }),
+					Line("Pack", new GearPieceXml { Level = 1, Model = "a.mwm", Bone = "b", Pos = "0  0.1\t0" }, new GearPieceXml { Level = 2, Model = "c.MWM", Bone = "b", Pos = "2 0 0" }),
 				},
 			}, errors);
-			Check.Equal(0, errors.Count, "tabs, double spaces and upper-case .MWM are fine" + (errors.Count > 0 ? ": " + errors[0] : string.Empty));
+			Check.Equal(0, errors.Count, "tabs, double spaces, upper-case .MWM and a piece exactly 2 m out are fine" + (errors.Count > 0 ? ": " + errors[0] : string.Empty));
 			Check.Equal(1, ok.Part("L_Mk1").Pieces.Count, "Mk1 wears the Level 1 piece");
 			Check.Equal(2, ok.Part("L_Mk3").Pieces.Count, "Mk3 wears both");
 		}

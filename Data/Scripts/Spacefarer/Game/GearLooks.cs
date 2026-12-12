@@ -20,7 +20,7 @@ namespace Spacefarer.Game
 	/// </summary>
 	internal sealed class GearLooks
 	{
-		/// <summary>How often bodies are looked at again for gear, colour and visibility, in ticks.</summary>
+		/// <summary>How often bodies are looked at again for gear and colour, in ticks.</summary>
 		private const int ScanTicks = 30;
 
 		private readonly Dictionary<long, Dressed> m_bodies = new Dictionary<long, Dressed>();
@@ -96,9 +96,21 @@ namespace Spacefarer.Game
 			return camera != null && camera.IsInFirstPersonView && ReferenceEquals(camera.Entity, character);
 		}
 
+		/// <summary>Shows or hides the pieces as the body shows (first person can start in any frame), then places
+		/// them.</summary>
 		private static void Place(Dressed body)
 		{
-			if (body.Pieces.Count == 0 || !body.Visible)
+			if (body.Pieces.Count == 0)
+				return;
+			var visible = body.Character.Render.Visible && !FirstPerson(body.Character);
+			if (visible != body.Visible)
+			{
+				body.Visible = visible;
+				foreach (var piece in body.Pieces)
+					piece.Entity.Render.Visible = visible;
+			}
+
+			if (!visible)
 				return;
 			var bones = body.Skinned.BoneAbsoluteTransforms;
 			var world = body.Character.WorldMatrix;
@@ -139,12 +151,20 @@ namespace Spacefarer.Game
 			}
 		}
 
-		/// <summary>Brings one body's pieces up to date with what it wears, its colour and whether it shows.</summary>
+		/// <summary>Brings one body's pieces up to date with what it wears and its colour.</summary>
 		private void Refresh(IMyCharacter character)
 		{
 			var signature = Worn(character);
 			Dressed body;
-			if (!m_bodies.TryGetValue(character.EntityId, out body))
+			if (m_bodies.TryGetValue(character.EntityId, out body) && !ReferenceEquals(body.Character, character))
+			{
+				// A body built again (a reload, a model change) keeps its entity id: start over with the new one.
+				Clear(body);
+				m_bodies.Remove(character.EntityId);
+				body = null;
+			}
+
+			if (body == null)
 			{
 				if (signature.Length == 0)
 					return;
@@ -167,16 +187,11 @@ namespace Spacefarer.Game
 			}
 
 			var colour = character.Render.ColorMaskHsv;
-			var visible = character.Render.Visible && !FirstPerson(character);
-			if (colour != body.Colour || visible != body.Visible)
+			if (colour != body.Colour)
 			{
 				body.Colour = colour;
-				body.Visible = visible;
 				foreach (var piece in body.Pieces)
-				{
 					piece.Entity.Render.ColorMaskHsv = colour;
-					piece.Entity.Render.Visible = visible;
-				}
 			}
 		}
 

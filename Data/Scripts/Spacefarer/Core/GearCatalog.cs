@@ -192,7 +192,7 @@ namespace Spacefarer.Core
 					return null;
 				}
 
-				if (Math.Abs(pos[0]) > MaxPieceReach || Math.Abs(pos[1]) > MaxPieceReach || Math.Abs(pos[2]) > MaxPieceReach)
+				if ((pos[0] * pos[0]) + (pos[1] * pos[1]) + (pos[2] * pos[2]) > MaxPieceReach * MaxPieceReach)
 				{
 					errors.Add(where + "Piece " + piece.Model + " sits more than " + MaxPieceReach + " m from its bone");
 					return null;
