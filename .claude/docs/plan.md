@@ -127,15 +127,15 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
 - ModAPI messages on a published channel: give a part to a character, equip it, read a character's stat sheet.
   Hired Hands uses it later to dress its crew.
 
-### Offline rendering (SE Offline and a Spacefarer viewer)
-- **SE Offline `dump-character DEFINITION OUT [--skins ..] [--parts ..] [--pose bind|clip:NAME@T] [--colour H,S,V]
-  [--mod ..] [--plugin ..]`:** the character mesh with bone indices and weights, the skeleton, materials with skins
-  swapped by material name, attached parts with their bone and matrix, and optional animation-clip keyframes.
-- **Viewer** in `tools/viewer/`: three.js with a skinning shader, materials drawn as SE Generator's viewer draws
-  them (written fresh here; SE Generator is not changed), a texture decoder for the game's DDS, and headless PNG
-  shots for tests (own `--user-data-dir`, cleaned up every run).
-- Order: bind pose with skins; parts on bones; clip poses; a game-computed pose through an SE Offline-Server
-  scenario only if clips differ from the game.
+### Offline rendering (SE Character Viewer)
+- **Built in its own project** (user, 2026-12-11): `~/Projects/SE-Character-Viewer`, not `tools/viewer/`. SE
+  Offline's `dump-character` gives the mesh, bones, materials, the skins on offer and clip poses computed with the
+  game's `MyCharacterBone`. The page draws them with three.js and the game's material (adapted from SE Generator's),
+  with suit colour, skins, the magnetic boots' light and a time slider. `python -m charview shot` takes PNGs; the
+  project's CLAUDE.md lists the commands.
+- **Still to add there, when this mod needs it:** Spacefarer mounted with `--mod` so its own asset modifiers show,
+  attached parts on bones, and plugins loaded. A game-computed pose through an SE Offline-Server scenario only if
+  the clips disagree with the game.
 - Later, viewer only: SE Generator places crew models on grids from its crew complement.
 
 ## Phases
@@ -169,8 +169,8 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      on a hosted game (server calls) and on a remote client (messages).
 3. **Looks (mod):** our own texture sets per part (asset-modifier SBCs from `tools/gen`), drawn on every client and synced; attached models on bones; the
    first art from the game's own meshes and skin textures.
-4. **Offline rendering:** `dump-character` in SE Offline and the viewer, mounting the mod and plugins; render
-   checks for each part.
+4. **Offline rendering:** the viewer and `dump-character` are built (SE Character Viewer, 2026-12-11). Left for this
+   mod: mounting Spacefarer and its plugins in the viewer, and render checks for each part, once phase 3 has parts.
 5. **Steam skins as gear:** the skin parts, bots wearing them, players' ownership.
 6. **Plugins:** server (jetpack, tanks and suit energy per character; skin ownership checks bound to the sender with `CheckResultSteamID`; removing an NPC set),
    client (movement and jetpack prediction; applying an owned skin from the gear screen). The handshake that turns
@@ -186,4 +186,4 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
 
 ## Verification
 - Gates in CLAUDE.md for every change; SE Offline-Server scenarios for anything at runtime; render checks from
-  the viewer; the user tests in game.
+  SE Character Viewer; the user tests in game.
