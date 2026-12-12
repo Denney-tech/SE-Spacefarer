@@ -68,28 +68,36 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
     through `SetMaxValue`, which holds. A player-model body under an NPC identity takes buff levels like a player's,
     so a mod that builds its own bot containers (Hired Hands) can add the five buffs to them.
 
-### Steam skins as gear
-- A Steam-skin part exists per piece (for example `SF_Skin_Veteran_Helmet`), acquired like any part.
-- **Bots** wear it once they have the item: the NPC component applies the set. Changing it again needs the server
-  plugin (the component can't remove a set) or a redeploy.
-- **Players** wear it only if they own the skin, proven by the game's own check (user, 2026-12-10):
-  - The player picks the skin in the game's customization screen. Every client that sees the character verifies
-    the Steam-signed data before drawing it, so the mod on each client can read the sets the game verified.
-  - The server asks the clients for a character's verified sets, preferring other players' clients over the
-    owner's. Without the plugin this is the whole check.
-  - Once verified, a skin is remembered as owned for that identity, so overrides (below) work without wearing it.
-    A remembered skin lapses after a world setting `SkinMemoryHours` (default 24, real hours) unless the game
-    verifies it again; wearing it in the customization screen renews it. This bounds how long a traded-away skin
-    keeps working. The gear screen shows when each remembered skin lapses.
-  - With the server plugin, every time the game sends a player's signed skin data (each spawn, and whenever another
-    client asks the owner to resend) the plugin checks the signature with Steam, then binds the data to the sender
-    with Steam's `CheckResultSteamID` against the sending client's Steam id. Data that fails either check is
-    rejected and its remembered skin dropped. The game itself never calls `CheckResultSteamID`, so whether it works
-    on a dedicated server is checked in phase 6; until it is, the plugin only verifies the signature, and replayed
-    data from another player stays a known gap.
-  - Limits: without the plugin, nothing ties signed data to its owner, so a modified game can replay another
-    player's data or lie about what it verified; alone on a dedicated server only the owner's client answers.
-    Crossplay data is unsigned, so there is no proof at all.
+### Steam skins as gear (decisions 2026-12-11, replacing the 2026-12-10 per-piece parts)
+- **A skin is fixed per part** (user): a Helmet, Suit, Gloves or Boots part gets a skin, or none, when it is
+  crafted and keeps it through upgrades. Level and skin are both in the item subtype (a mod can't store data on one
+  item), so a line has one item per level and skin. Every skin the game has for the slot is offered (user); crafting
+  them sits in its own assembler tab.
+- **Drawing:** the mod on every client draws a worn part's skin from the game's own asset-modifier definition
+  (`Render.TextureChanges`), re-applied when the game rebuilds the character's render object. Skins take the
+  player's suit colour as in the base game (user). A part with no skin leaves the player's own wardrobe pick.
+- **Bots** wear any skinned part they have; no check.
+- **Players** may equip a skinned part only if they own the skin (user: the same proof the game uses):
+  - **DLC sets** (from `DataPlatform/InventoryItems.json`, promo `owns:APP`: Warfare 1 Assault, Warfare 2 Shark,
+    Automatons Robot, Scrap Race Scavenger, Economy Miner and Soldier, 2569770 Veteran, Halloween and PartyTux, and
+    others): `MyAPIGateway.DLC.HasDLC(app, steamId)` on the server, the game's own DLC check. Works in single player
+    (the local Steam DLC list) and on servers (the list each client sends at join).
+  - **Other sets** (Unknown Signals drops and trades, Golden, Medieval): proven by Steam-signed data, which the game
+    produces only when the player picks the skin in the medical room's wardrobe (sent to the server, re-sent at each
+    spawn for worn skins). Every machine with Steam verifies it before drawing (`ApplyAssetModifierInternal`).
+    - **Single player and listen hosts:** the host's own game verifies it; the mod there reads the sets the game
+      applied. Verified without a plugin.
+    - **Dedicated servers** relay the data unchecked. The server plugin verifies it with Steam's game-server
+      inventory, as the game does for block skins (`MySessionComponentGameInventory`, `MySteamInventoryServer`), and
+      binds it to the sender with `CheckResultSteamID`, which the game skips (phase 6). **Without the plugin,
+      non-DLC skinned parts can't be equipped by players there** (user).
+    - A verified skin is remembered for the identity for `SkinMemoryHours` (default 24 real hours); wearing it in
+      the wardrobe again renews it. The gear screen shows when each lapses.
+  - A refused part stays unequipped. Each client rewrites the skinned parts' descriptions at load, so the inventory
+    tooltip says why for that player (the game's own `GetRequiredDLCTooltip` wording for DLCs).
+- **Later** (user, 2026-12-11): rarer skins only at higher tiers (a rare skin always the more valuable part), small
+  level markers or recoloured glow on texture-slot parts, and a fair way to earn Steam items other than Unknown
+  Signals.
 - **Stats** (user, 2026-12-10): themed stats per set (Hazmat radiation, Frozen cold, Miner drilling, Soldier
   armour), a set bonus for wearing a full set, and a rarity bonus.
 - **Cosmetic overrides** (user, 2026-12-10): sets with no theme to draw stats from (for example Tuxedo, Rainbow,
@@ -167,11 +175,16 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
    - **Untested until the user plays it:** everything drawn (scenarios run a dedicated server without a HUD), the
      key bind and `Binds.xml`, the screen coming back after a Rich HUD reset (it registers again), and the screen
      on a hosted game (server calls) and on a remote client (messages).
-3. **Looks (mod):** our own texture sets per part (asset-modifier SBCs from `tools/gen`), drawn on every client and synced; attached models on bones; the
-   first art from the game's own meshes and skin textures.
+3. **Looks (mod),** decisions 2026-12-11 (user):
+   - **3a, Armour and Pack:** the game's own meshes kit-bashed onto bones (ribcage, collarbones, upper arms, the back
+     jetpack dummy, pelvis), gaining pieces at every level, drawn by the mod on every client from the synced
+     equipment inventory and painted with the suit colour. Placement is set in `Gear.xml`; `tools/gen` writes the
+     matrices for SE Character Viewer so pieces are reviewed in shots before the game.
+   - **3b, skinned parts:** the Steam-skin rules above (fixed skin per part, drawing, equip checks, tooltips).
 4. **Offline rendering:** the viewer and `dump-character` are built (SE Character Viewer, 2026-12-11). Left for this
    mod: mounting Spacefarer and its plugins in the viewer, and render checks for each part, once phase 3 has parts.
-5. **Steam skins as gear:** the skin parts, bots wearing them, players' ownership.
+5. **Steam skins as gear:** themed stats per set, set and rarity bonuses, cosmetic overrides (the parts themselves
+   are phase 3b).
 6. **Plugins:** server (jetpack, tanks and suit energy per character; skin ownership checks bound to the sender with `CheckResultSteamID`; removing an NPC set),
    client (movement and jetpack prediction; applying an owned skin from the gear screen). The handshake that turns
    the labels off.
