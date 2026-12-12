@@ -26,6 +26,18 @@ namespace Spacefarer.Gen
 		{
 			try
 			{
+				var looks = Array.IndexOf(args, "--looks");
+				if (looks >= 0)
+				{
+					if (looks + 1 >= args.Length)
+					{
+						Console.Error.WriteLine("gen: --looks needs an output folder");
+						return 2;
+					}
+
+					return Looks(args[looks + 1]);
+				}
+
 				return Run(args.Contains("--check"));
 			}
 			catch (Exception e)
@@ -77,6 +89,48 @@ namespace Spacefarer.Gen
 			return stale > 0 ? 1 : 0;
 		}
 
+		/// <summary>
+		/// Writes <c>{PartId}.json</c> into <paramref name="folder"/> for every part that wears pieces: a list of
+		/// <c>{"model", "bone", "matrix"}</c> that SE Character Viewer's <c>shot --parts</c> reads, with the matrices
+		/// the mod uses (<see cref="GearPiece.Matrix"/>).
+		/// </summary>
+		private static int Looks(string folder)
+		{
+			var errors = new List<string>();
+			var catalog = LoadCatalog(Path.Combine(FindRepo(), "Data", "Spacefarer", "Gear.xml"), errors);
+			if (errors.Count > 0)
+			{
+				foreach (var error in errors)
+					Console.Error.WriteLine("gen: " + error);
+				return 2;
+			}
+
+			Directory.CreateDirectory(folder);
+			var written = 0;
+			foreach (var part in catalog.Parts.Where(p => p.Pieces.Count > 0))
+			{
+				var json = new StringBuilder("[\n");
+				for (var i = 0; i < part.Pieces.Count; i++)
+				{
+					var piece = part.Pieces[i];
+					json.Append("  {\"model\": ").Append(JsonString(piece.Model)).Append(", \"bone\": ").Append(JsonString(piece.Bone))
+						.Append(", \"matrix\": [").Append(string.Join(", ", piece.Matrix.Select(Number))).Append("]}")
+						.Append(i + 1 < part.Pieces.Count ? ",\n" : "\n");
+				}
+
+				File.WriteAllText(Path.Combine(folder, part.Id + ".json"), json.Append("]\n").ToString(), new UTF8Encoding(false));
+				written++;
+			}
+
+			Console.WriteLine("wrote " + written + " looks to " + folder);
+			return 0;
+		}
+
+		private static string JsonString(string text)
+		{
+			return "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+		}
+
 		private static bool SameText(string a, string b)
 		{
 			return a.Replace("\r\n", "\n") == b.Replace("\r\n", "\n");
@@ -112,7 +166,7 @@ namespace Spacefarer.Gen
 				return;
 			}
 
-			foreach (var path in catalog.Parts.SelectMany(p => new[] { p.Icon, p.Model }).Distinct())
+			foreach (var path in catalog.Parts.SelectMany(p => new[] { p.Icon, p.Model }.Concat(p.Pieces.Select(x => x.Model))).Distinct())
 			{
 				if (!File.Exists(Path.Combine(content, path)))
 					errors.Add("asset not in the game's Content: " + path);

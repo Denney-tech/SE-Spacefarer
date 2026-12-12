@@ -43,5 +43,8 @@ namespace Spacefarer.Core
 
 		/// <summary>The blueprint's base time, in seconds.</summary>
 		public float BuildSeconds;
+
+		/// <summary>The models this level wears on bones (Armour and Pack); empty for the other slots.</summary>
+		public List<GearPiece> Pieces = new List<GearPiece>();
 	}
 }

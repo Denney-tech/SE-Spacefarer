@@ -63,6 +63,12 @@ namespace Spacefarer.Game
 				m_client.Update();
 		}
 
+		public override void Draw()
+		{
+			if (m_client != null)
+				m_client.Draw();
+		}
+
 		public override void SaveData()
 		{
 			if (m_server != null)
