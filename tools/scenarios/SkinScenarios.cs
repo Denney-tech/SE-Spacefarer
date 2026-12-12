@@ -20,8 +20,8 @@ namespace Spacefarer.Scenarios
 	/// Phase 3b (plan, "Steam skins as gear"): the game's XML reader gives the mod every skinned part with its skin and
 	/// DLCs; the Large Assembler gets the skin tabs and takes skinned parts in for upgrades; and on a dedicated server a
 	/// player may put on a skinned part only with its DLC (the game's own licence check), the game's base skins always, and
-	/// a skin from drops only when proven, which a dedicated server can't do without the plugin. A part already worn stays
-	/// when its proof lapses.
+	/// a skin from drops never, since a dedicated server can't prove one without the plugin (a hosted game's saved proof
+	/// doesn't count). A part already worn stays when its DLC or proof goes.
 	/// </summary>
 	public sealed class SkinnedParts : Scenario
 	{
@@ -79,15 +79,18 @@ namespace Spacefarer.Scenarios
 			Log("/sf wear Assault: " + assault);
 			Check(!assault.Contains("Wearing") && assault.Contains("went back"), "and the Assault helmet's reply says it went back");
 
+			// A proof saved on a hosted game doesn't count on a dedicated server without the plugin.
 			ModHooks.Prove(identity.IdentityId, "Lava_Gloves");
 			var proven = ModHooks.Command(body.EntityId, "Wear", "Lava");
-			Log("/sf wear Lava, proven: " + proven);
-			Check(Bodies.Count(worn, "SF_WorkGloves_Lava_Mk1") == 1, "a remembered proof lets the Lava gloves on");
-
+			Log("/sf wear Lava, with a hosted game's proof: " + proven);
+			Check(Bodies.Count(worn, "SF_WorkGloves_Lava_Mk1") == 0 && proven.Contains("server plugin"), "a remembered proof doesn't let the Lava gloves on here");
 			ModHooks.ForgetProofs();
+
+			// The Economy licence goes: the Miner suit already worn stays, a newly refused part still goes back.
+			GiveSteamId(identity.IdentityId, SteamId);
 			Bodies.Move(own, worn, "SF_FieldHelmet_Assault_Mk1");
 			yield return 15;
-			Check(Bodies.Count(worn, "SF_WorkGloves_Lava_Mk1") == 1, "the gloves stay on after the proof lapses (checked when put on)");
+			Check(Bodies.Count(worn, "SF_FieldSuit_Miner_Mk1") == 1, "the Miner suit stays on when its DLC goes (checked when put on)");
 			Check(Bodies.Count(worn, "SF_FieldHelmet_Assault_Mk1") == 0, "while a new refused part still goes back");
 		}
 

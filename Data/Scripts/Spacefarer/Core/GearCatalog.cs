@@ -388,22 +388,23 @@ namespace Spacefarer.Core
 					errors.Add(where + "Id and Set must be letters, digits and _");
 				else if (!GearSlots.TryParse(skin.Slot, out slot) || !GearSlots.IsSkinSlot(slot))
 					errors.Add(where + "Slot must be Helmet, Suit, Gloves or Boots, not '" + skin.Slot + "'");
-				else if (m_skins.ContainsKey(skin.Id) || !pieces.Add(skin.Set + "/" + slot))
+				else if (m_skins.ContainsKey(skin.Id) || pieces.Contains(skin.Set + "/" + slot))
 					errors.Add(where + "is defined twice");
 				else if (string.IsNullOrEmpty(skin.Icon))
 					errors.Add(where + "needs an Icon");
-				else
-					AddSkin(skin, slot, where, errors);
+				else if (AddSkin(skin, slot, where, errors))
+					pieces.Add(skin.Set + "/" + slot);
 			}
 		}
 
-		private void AddSkin(SkinXml xml, GearSlot slot, string where, List<string> errors)
+		/// <summary>Checks the rest of <paramref name="xml"/> and adds the skin; false, with the error, when it is bad.</summary>
+		private bool AddSkin(SkinXml xml, GearSlot slot, string where, List<string> errors)
 		{
 			var rarity = Array.IndexOf(GearSkin.Rarities, xml.Rarity);
 			if (rarity < 0)
 			{
 				errors.Add(where + "unknown rarity '" + xml.Rarity + "'");
-				return;
+				return false;
 			}
 
 			var apps = new List<uint>();
@@ -413,7 +414,7 @@ namespace Spacefarer.Core
 				if (!uint.TryParse(word, out app) || app == 0)
 				{
 					errors.Add(where + "Dlc '" + word + "' isn't a Steam app id");
-					return;
+					return false;
 				}
 
 				apps.Add(app);
@@ -431,6 +432,7 @@ namespace Spacefarer.Core
 			};
 			m_skins.Add(skin.Id, skin);
 			m_skinOrder.Add(skin);
+			return true;
 		}
 
 		private void AddLine(GearLineXml xml, float rarityStep, List<string> errors)

@@ -37,7 +37,11 @@ namespace Spacefarer.Game
 		public override void LoadData()
 		{
 			Catalog = LoadCatalog();
-			Log("assembler tabs: skinned parts added to " + AssemblerTabs.Add() + " production blocks");
+			// Without skins (Skins.xml didn't read) the tabs would craft parts nothing can wear.
+			if (Catalog.Skins.Count > 0)
+				Log("assembler tabs: skinned parts added to " + AssemblerTabs.Add() + " production blocks");
+			else
+				Log("assembler tabs: no skins loaded, so no skinned parts to craft");
 			Settings = MyAPIGateway.Multiplayer.IsServer ? LoadSettings() : new SpacefarerSettings();
 			if (MyAPIGateway.Multiplayer.IsServer)
 			{

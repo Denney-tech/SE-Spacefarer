@@ -88,6 +88,8 @@ namespace Spacefarer.Game
 
 			if (body.Fresh)
 				Restore(body, notes);
+			if (body.Unvetted)
+				Vet(body, notes);
 			if (body.Dirty)
 				Check(body, notes);
 			else if (WearsTools(body.Loadout) && ToolInHand(character) != body.Tool)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Xml.Serialization;
 using Spacefarer.Core;
 
@@ -36,7 +37,7 @@ namespace Spacefarer.Harness
 			var all = catalog.Parts.Where(p => p.Skin != null).ToList();
 			Check.That(all.All(p => p.Skin.Slot == p.Slot), "each skin goes on its own slot's line");
 			Check.That(all.All(p => p.Id == GearCatalog.PartId(p.LineId, p.Skin.Set, p.Level)), "ids are Line_Set_MkN");
-			Check.That(all.All(p => p.PreviousId == null || catalog.Part(p.PreviousId).Skin == p.Skin), "every upgrade keeps its skin");
+			Check.That(all.All(p => p.Level == 1 ? p.PreviousId == null : Upgrades(catalog.Part(p.PreviousId), p)), "Mk1 is crafted; every higher level is upgraded from the same line and skin one level down");
 
 			var golden = catalog.Skin("Golden_Suit");
 			if (Check.NotNull(golden, "Golden_Suit"))
@@ -47,13 +48,18 @@ namespace Spacefarer.Harness
 			var lava = catalog.Skin("Lava_Gloves");
 			if (Check.NotNull(lava, "Lava_Gloves"))
 				Check.Equal(0, lava.DlcApps.Length, "Lava comes only from drops and trading");
-			Check.Equal("exceptional", GearSkin.Rarities[catalog.Skin("Assault_Helmet").Rarity], "rarity from Steam's tags");
+			var assault = catalog.Skin("Assault_Helmet");
+			if (Check.NotNull(assault, "Assault_Helmet"))
+				Check.Equal("exceptional", GearSkin.Rarities[assault.Rarity], "rarity from Steam's tags");
 
 			var blueprints = File.ReadAllText(Path.Combine(GearChecks.Repo, "Data", "Blueprints_Spacefarer.sbc"));
 			foreach (var slot in new[] { GearSlot.Helmet, GearSlot.Suit, GearSlot.Gloves, GearSlot.Boots })
 				Check.That(blueprints.Contains("<SubtypeId>" + SkinTabs.ClassId(slot) + "</SubtypeId>"), "a tab for skinned " + slot);
-			Check.That(blueprints.Contains("<Entry Class=\"SpacefarerHelmetSkins\" BlueprintSubtypeId=\"SF_FieldHelmet_Graffiti_Mk1\" />"), "skinned parts are in their slot's tab");
-			Check.That(!blueprints.Contains("<Entry Class=\"EliteTools\" BlueprintSubtypeId=\"SF_FieldHelmet_Graffiti_Mk1\" />"), "and not in the Tools tabs");
+			var classes = Regex.Matches(blueprints, @"<Entry Class=""(\w+)"" BlueprintSubtypeId=""(\w+)"" />").Cast<Match>()
+				.ToLookup(m => m.Groups[2].Value, m => m.Groups[1].Value);
+			var misfiled = all.Where(p => !classes[p.Id].SequenceEqual(new[] { SkinTabs.ClassId(p.Slot) })).Select(p => p.Id + ": " + string.Join(" ", classes[p.Id])).ToList();
+			Check.That(misfiled.Count == 0, "every skinned part is in its slot's skin tab and no other (not Tools or EliteTools)" + (misfiled.Count > 0 ? ": " + string.Join("; ", misfiled.Take(3)) : string.Empty));
+			Check.That(classes["SF_FieldHelmet_Mk1"].Contains("Tools") && classes["SF_FieldHelmet_Mk1"].Contains("EliteTools"), "plain parts stay in the Tools tabs");
 		}
 
 		public static void SkinErrors()
@@ -80,6 +86,8 @@ namespace Spacefarer.Harness
 			var dlc = Skin("Paid_Suit", "Paid", "Suit");
 			dlc.Dlc = "1135960 economy";
 			xml.Skins.Add(dlc);
+			var retry = Skin("NoIconAgain_Suit", "NoIcon", "Suit");
+			xml.Skins.Add(retry);
 			var good = Skin("Fine_Boots", "Fine", "Boots");
 			good.Dlc = "1135960  573160";
 			xml.Skins.Add(good);
@@ -87,7 +95,7 @@ namespace Spacefarer.Harness
 			var errors = new List<string>();
 			var lines = new GearCatalogXml { Lines = { GearChecks.Line("Hat", "Helmet", 2, "Health", 1f), GearChecks.Line("Pack", "Pack", 1, "Carry", 1f) } };
 			var catalog = GearCatalog.Build(lines, xml, errors);
-			Check.Equal("Good_Helmet, Fine_Boots", string.Join(", ", catalog.Skins.Select(s => s.Id)), "only the good skins load");
+			Check.Equal("Good_Helmet, NoIconAgain_Suit, Fine_Boots", string.Join(", ", catalog.Skins.Select(s => s.Id)), "only the good skins load, and a refused one doesn't block its set's next entry");
 			foreach (var expected in new[] { "is defined twice", "Slot must be Helmet", "letters, digits", "empty Skin", "needs an Icon", "unknown rarity 'mythic'", "'economy' isn't a Steam app id" })
 				Check.That(errors.Any(e => e.Contains(expected)), "reports: " + expected);
 			Check.Equal(8, errors.Count, "one error per bad entry (" + string.Join("; ", errors) + ")");
@@ -175,6 +183,12 @@ namespace Spacefarer.Harness
 			returns.Clear();
 			worn = EquipmentRules.Reconcile(catalog, items, null, returns, null);
 			Check.Equal("SF_FieldSuit_Lava_Mk1", worn[GearSlot.Suit], "with no check (bots), any skin is worn");
+		}
+
+		/// <summary>True when <paramref name="from"/> is <paramref name="to"/>'s line and skin one level down.</summary>
+		private static bool Upgrades(GearPart from, GearPart to)
+		{
+			return from != null && from.LineId == to.LineId && from.Skin == to.Skin && from.Level == to.Level - 1 && from.NextId == to.Id;
 		}
 
 		private static SkinXml Skin(string id, string set, string slot)

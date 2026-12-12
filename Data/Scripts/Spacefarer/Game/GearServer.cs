@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Sandbox.Definitions;
 using Sandbox.Game;
 using Sandbox.Game.Entities;
@@ -116,17 +117,18 @@ namespace Spacefarer.Game
 			if (!m_recordsReadable)
 			{
 				Log("gear: not writing " + RecordsFile + ", which didn't read at load");
-				return;
 			}
-
-			try
+			else
 			{
-				using (var writer = MyAPIGateway.Utilities.WriteFileInWorldStorage(RecordsFile, typeof(SpacefarerSession)))
-					writer.Write(MyAPIGateway.Utilities.SerializeToXML(m_records.ToXml()));
-			}
-			catch (Exception e)
-			{
-				Log("gear: can't write " + RecordsFile + ": " + e.Message);
+				try
+				{
+					using (var writer = MyAPIGateway.Utilities.WriteFileInWorldStorage(RecordsFile, typeof(SpacefarerSession)))
+						writer.Write(MyAPIGateway.Utilities.SerializeToXML(m_records.ToXml()));
+				}
+				catch (Exception e)
+				{
+					Log("gear: can't write " + RecordsFile + ": " + e.Message);
+				}
 			}
 
 			try
@@ -163,6 +165,8 @@ namespace Spacefarer.Game
 				m_notes.Clear();
 				if (body.Fresh)
 					Restore(body, m_notes);
+				if (body.Unvetted)
+					Vet(body, m_notes);
 				if (body.Dirty)
 					Check(body, m_notes);
 				else if (tools && WearsTools(body.Loadout) && ToolInHand(body.Character) != body.Tool)
@@ -350,7 +354,9 @@ namespace Spacefarer.Game
 			var steamId = SteamId(body);
 			if (part.Skin == null || steamId == 0)
 				return SkinAccess.Allowed;
-			var proven = m_proofs.Proven(body.IdentityId, part.Skin.Id, DateTime.UtcNow.Ticks);
+			// A proof saved on a hosted game counts only where proofs can be made (plan: without the plugin, a dedicated
+			// server equips no skin that isn't a DLC's).
+			var proven = CanProveSkins && m_proofs.Proven(body.IdentityId, part.Skin.Id, DateTime.UtcNow.Ticks);
 			return SkinRules.Check(part.Skin, app => MyAPIGateway.DLC.HasDLC(app, steamId), proven, CanProveSkins);
 		}
 
@@ -381,21 +387,59 @@ namespace Spacefarer.Game
 		/// </summary>
 		private void RenewProofs()
 		{
+			foreach (var body in m_bodies.Values)
+				RenewProofs(body);
+		}
+
+		private void RenewProofs(WornBody body)
+		{
+			if (body.IdentityId == 0 || body.Character.MarkedForClose)
+				return;
+			var modifiers = body.Character.Components.Get<MyAssetModifierComponent>();
+			if (modifiers == null || modifiers.AssetModifiers == null)
+				return;
 			var now = DateTime.UtcNow.Ticks;
 			var hours = SpacefarerSession.Settings.SkinMemoryHours;
-			foreach (var body in m_bodies.Values)
+			foreach (var id in modifiers.AssetModifiers)
 			{
-				if (body.IdentityId == 0 || body.Character.MarkedForClose)
-					continue;
-				var modifiers = body.Character.Components.Get<MyAssetModifierComponent>();
-				if (modifiers == null || modifiers.AssetModifiers == null)
-					continue;
-				foreach (var id in modifiers.AssetModifiers)
-				{
-					if (Catalog.Skin(id.SubtypeName) != null)
-						m_proofs.Renew(body.IdentityId, id.SubtypeName, now, hours);
-				}
+				if (Catalog.Skin(id.SubtypeName) != null)
+					m_proofs.Renew(body.IdentityId, id.SubtypeName, now, hours);
 			}
+		}
+
+		/// <summary>
+		/// Checks the skinned parts a body arrived wearing (a loaded world, a body built again), which no check has passed
+		/// on this server. It waits until the body's player is online, because the game's DLC check needs the player
+		/// there; bodies with no player aren't checked. The wardrobe's skins are read first, so a skin picked there counts.
+		/// </summary>
+		private void Vet(WornBody body, List<string> notes)
+		{
+			var steamId = SteamId(body);
+			if (steamId != 0)
+			{
+				m_players.Clear();
+				MyAPIGateway.Players.GetPlayers(m_players, p => p.SteamUserId == steamId);
+				if (m_players.Count == 0)
+					return;
+			}
+
+			body.Unvetted = false;
+			if (steamId == 0 || !body.Loadout.Worn().Any(id => Catalog.Part(id) != null && Catalog.Part(id).Skin != null))
+				return;
+			if (CanProveSkins)
+				RenewProofs(body);
+
+			// Only the plain parts count as worn before, so every skinned one meets the check as if just put on.
+			var plain = new Loadout();
+			foreach (var id in body.Loadout.Worn())
+			{
+				var part = Catalog.Part(id);
+				if (part != null && part.Skin == null)
+					plain.Equip(part);
+			}
+
+			body.Loadout = plain;
+			Check(body, notes);
 		}
 
 		/// <summary>
