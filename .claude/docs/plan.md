@@ -212,6 +212,13 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      player and a hosted game, and the arrival check (a loaded or rebuilt body wearing skinned parts: held until its
      player joins, then owned parts worn and refused ones returned; the scenarios stand in for the join). The gear screen doesn't show when proofs lapse yet. Known gaps, all the game's own: on a
      hosted game every joined player counts as owning every DLC, and a client can send a skin id the host owns.
+   - **3c, fitted armour** (user, 2026-12-12; next after 3b): 3a's game plates are placeholders, flat sheets that
+     don't follow the suit. Fitted pieces replace them (breastplates, pauldrons, vambraces or gauntlets, greaves),
+     rigid and one per bone, split at the joints. They're built from each base suit's own surface around the bone,
+     pushed out, thickened and trimmed, then hand-detailed (ridges, rivets, trims). Models without generated pieces
+     get the vanilla suit's pieces scaled in game by their measured bone lengths (shoulder width, limb lengths). 3a's
+     attachment code stays; only the `Gear.xml` piece data changes. Research first: writing `.mwm` files (Keen's
+     MwmBuilder from the mod SDK, or a Blender add-on), and the suit meshes from `dump-character`.
 4. **Offline rendering:** the viewer and `dump-character` are built (SE Character Viewer, 2026-12-11). Left for this
    mod: mounting Spacefarer and its plugins in the viewer, and render checks for each part, once phase 3 has parts.
 5. **Steam skins as gear:** themed stats per set, set and rarity bonuses, cosmetic overrides (the parts themselves
@@ -225,7 +232,7 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
 
 ## Open and notes
 - Art (user, 2026-12-10): the first parts come from the game's own meshes and skin textures, recoloured and
-  recombined; a Blender export pipeline for new art is researched alongside.
+  recombined; a Blender export pipeline for new art is researched alongside. Fitted armour (3c) is the first new art.
 - The decisions marked Open above.
 
 ## Verification
