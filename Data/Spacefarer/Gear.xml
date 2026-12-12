@@ -4,6 +4,11 @@
   and tools/gen writes the items and blueprints from it: after editing, run the generator (CLAUDE.md, "Gates").
   A stat at level L is Base + PerLevel * L; an upgrade to level N takes Amount + PerLevel * (N - 2).
   First version (2026-12-10): one starter line per slot, with the game's own icons until phase 3 brings our art.
+  Piece (Armour and Pack lines, phase 3a): a game model worn on a character bone from Level up, placed in the bone's
+  space by Scale, then Rot ("yaw pitch roll" degrees), then Pos ("x y z" metres). Review placements in SE Character
+  Viewer: tools/gen with "looks DIR" writes each part's pieces for its "shot parts" option.
+  Skins (phase 3b): every Helmet, Suit, Gloves and Boots line also gets a part per skin in Skins.xml and level, with the
+  line's stats and costs, in the skin tabs of the Large Assembler.
 -->
 <GearCatalog>
   <RarityStepPercent>5</RarityStepPercent>
@@ -66,6 +71,14 @@
       <Craft Item="Component/MetalGrid" Amount="2" />
       <Upgrade Item="Component/MetalGrid" Amount="2" PerLevel="1" />
       <Upgrade Item="Ingot/Platinum" Amount="1" PerLevel="1" />
+      <Piece Level="1" Model="Models\Components\steel_plate_component.mwm" Bone="SE_RigRibcage" Pos="0.12 0.185 0" Scale="0.6" />
+      <Piece Level="2" Model="Models\Components\interior_plate_component.mwm" Bone="SE_RigLUpperarm" Pos="-0.08 0 0.09" Rot="0 90 0" Scale="0.4" />
+      <Piece Level="2" Model="Models\Components\interior_plate_component.mwm" Bone="SE_RigRUpperarm" Pos="-0.08 0 -0.09" Rot="0 -90 0" Scale="0.4" />
+      <Piece Level="3" Model="Models\Components\steel_plate_component.mwm" Bone="SE_RigLThigh" Pos="-0.27 0.13 0" Scale="0.35" />
+      <Piece Level="3" Model="Models\Components\steel_plate_component.mwm" Bone="SE_RigRThigh" Pos="-0.27 0.13 0" Scale="0.35" />
+      <Piece Level="4" Model="Models\Components\metal_grid_component.mwm" Bone="SE_RigRibcage" Pos="0.29 0.2 0" Scale="0.45" />
+      <Piece Level="5" Model="Models\Components\PrototechPanel_Component.mwm" Bone="SE_RigLForearm1" Pos="-0.12 0 0.07" Rot="0 90 0" Scale="0.35" />
+      <Piece Level="5" Model="Models\Components\PrototechPanel_Component.mwm" Bone="SE_RigRForearm1" Pos="-0.12 0 -0.07" Rot="0 -90 0" Scale="0.35" />
     </Line>
     <Line Id="SF_CargoPack" Name="Cargo Pack" Slot="Pack" Levels="5" Set="Field" Mass="6" Volume="20"
           Icon="Textures\GUI\Icons\AstronautBackpack.dds" Model="Models\Components\ContractPackage.mwm">
@@ -79,6 +92,12 @@
       <Craft Item="Component/Thrust" Amount="1" />
       <Upgrade Item="Component/Thrust" Amount="1" PerLevel="1" />
       <Upgrade Item="Ingot/Gold" Amount="1" PerLevel="1" />
+      <Piece Level="1" Model="Models\Components\OxygenTankItem.mwm" Bone="BackJetpackDummy_01" Pos="0.16 -0.07 0" Scale="0.4" />
+      <Piece Level="2" Model="Models\Components\HydrogenTankItem.mwm" Bone="BackJetpackDummy_01" Pos="-0.16 -0.07 0" Scale="0.4" />
+      <Piece Level="3" Model="Models\Components\PowerCellComponent.mwm" Bone="BackJetpackDummy_01" Pos="0 -0.02 0.22" Scale="0.4" />
+      <Piece Level="4" Model="Models\Components\PrototechThrusterComponent.mwm" Bone="BackJetpackDummy_01" Pos="0.16 -0.07 0.33" Rot="0 90 0" Scale="0.25" />
+      <Piece Level="4" Model="Models\Components\PrototechThrusterComponent.mwm" Bone="BackJetpackDummy_01" Pos="-0.16 -0.07 0.33" Rot="0 90 0" Scale="0.25" />
+      <Piece Level="5" Model="Models\Components\PrototechCapacitor_Component.mwm" Bone="BackJetpackDummy_01" Pos="0 -0.05 -0.21" Rot="0 0 90" Scale="0.4" />
     </Line>
   </Lines>
 </GearCatalog>

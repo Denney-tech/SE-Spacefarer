@@ -53,6 +53,79 @@ namespace Spacefarer.Scenarios
 			return (string)sheet.GetType().GetMethod("Encode").Invoke(sheet, null);
 		}
 
+		/// <summary>
+		/// The pieces the mod's own catalogue (read by the game's XML serializer) gives part <paramref name="partId"/>:
+		/// each as "model|bone|m0,...,m15", or null when it has no such part.
+		/// </summary>
+		public static List<string> Pieces(string partId)
+		{
+			var catalog = SessionType().GetProperty("Catalog", Any).GetValue(null);
+			var part = catalog.GetType().GetMethod("Part").Invoke(catalog, new object[] { partId });
+			if (part == null)
+				return null;
+			var result = new List<string>();
+			foreach (var piece in (IEnumerable)part.GetType().GetField("Pieces").GetValue(part))
+			{
+				var type = piece.GetType();
+				var matrix = (float[])type.GetField("Matrix").GetValue(piece);
+				result.Add(type.GetField("Model").GetValue(piece) + "|" + type.GetField("Bone").GetValue(piece) + "|" + string.Join(",", matrix));
+			}
+
+			return result;
+		}
+
+		/// <summary>The skin id and DLC apps the mod's own catalogue gives part <paramref name="partId"/>, as
+		/// "Skin|app app", "|" for a part with no skin, or null when it has no such part.</summary>
+		public static string Skin(string partId)
+		{
+			var catalog = SessionType().GetProperty("Catalog", Any).GetValue(null);
+			var part = catalog.GetType().GetMethod("Part").Invoke(catalog, new object[] { partId });
+			if (part == null)
+				return null;
+			var skin = part.GetType().GetField("Skin").GetValue(part);
+			if (skin == null)
+				return "|";
+			var apps = (uint[])skin.GetType().GetField("DlcApps").GetValue(skin);
+			return skin.GetType().GetField("Id").GetValue(skin) + "|" + string.Join(" ", apps);
+		}
+
+		/// <summary>Remembers that <paramref name="identityId"/> proved <paramref name="skinId"/>, as the wardrobe does on
+		/// a hosted game.</summary>
+		public static void Prove(long identityId, string skinId)
+		{
+			var server = Server();
+			var proofs = server.GetType().GetField("m_proofs", Any).GetValue(server);
+			proofs.GetType().GetMethod("Renew").Invoke(proofs, new object[] { identityId, skinId, DateTime.UtcNow.Ticks, 24 });
+		}
+
+		/// <summary>Forgets every remembered skin proof, as if they had all lapsed.</summary>
+		public static void ForgetProofs()
+		{
+			var server = Server();
+			var field = server.GetType().GetField("m_proofs", Any);
+			field.SetValue(server, Activator.CreateInstance(field.FieldType));
+		}
+
+		/// <summary>True while the body's arrival check waits (its skinned parts held).</summary>
+		public static bool Unvetted(long entityId)
+		{
+			var server = Server();
+			var body = ((IDictionary)server.GetType().GetField("m_bodies", Any).GetValue(server))[entityId];
+			return body != null && (bool)body.GetType().GetField("Unvetted").GetValue(body);
+		}
+
+		/// <summary>
+		/// Lets the arrival check of the body with <paramref name="entityId"/> go ahead as if its player had come online
+		/// (a stand-in player never does): the held skinned parts meet the check at the next update.
+		/// </summary>
+		public static void PlayerOnline(long entityId)
+		{
+			var server = Server();
+			var body = ((IDictionary)server.GetType().GetField("m_bodies", Any).GetValue(server))[entityId];
+			body.GetType().GetField("Unvetted").SetValue(body, false);
+			body.GetType().GetField("Dirty").SetValue(body, true);
+		}
+
 		/// <summary>True when the mod tracks the body with <paramref name="entityId"/>.</summary>
 		public static bool Tracks(long entityId)
 		{

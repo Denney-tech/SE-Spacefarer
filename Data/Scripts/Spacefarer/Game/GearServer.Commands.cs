@@ -27,7 +27,9 @@ namespace Spacefarer.Game
 					notes.Add(GearReport.Text(Catalog, body.Loadout, body.Levers, HasBuffs(body)));
 					break;
 				case GearCommandKind.Wear:
-					notes.Add(Wear(body, command.Argument, notes));
+					var worn = Wear(body, command.Argument, notes);
+					if (worn != null)
+						notes.Add(worn);
 					break;
 				case GearCommandKind.Remove:
 					notes.Add(Remove(body, command.Argument));
@@ -86,6 +88,8 @@ namespace Spacefarer.Game
 
 			if (body.Fresh)
 				Restore(body, notes);
+			if (body.Unvetted)
+				Vet(body, notes);
 			if (body.Dirty)
 				Check(body, notes);
 			else if (WearsTools(body.Loadout) && ToolInHand(character) != body.Tool)
@@ -108,7 +112,9 @@ namespace Spacefarer.Game
 			if (Move(own, equipment, stack.ItemId, 1) < 1)
 				return "No room in your equipment inventory for " + part.Name + ".";
 			Check(body, notes);
-			return "Wearing " + part.Name + ".";
+
+			// A part refused at the check is back in the inventory, and the note says why.
+			return body.Loadout[part.Slot] == part.Id ? "Wearing " + part.Name + "." : null;
 		}
 
 		private string Remove(WornBody body, string text)

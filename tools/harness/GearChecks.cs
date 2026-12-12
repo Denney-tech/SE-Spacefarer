@@ -92,9 +92,10 @@ namespace Spacefarer.Harness
 		{
 			Check.Section("Gear.xml");
 			var errors = new List<string>();
-			var catalog = GearCatalog.Build(ReadCatalog(), errors);
+			var catalog = GearCatalog.Build(ReadCatalog(), ReadSkins(), errors);
 			Check.Equal(0, errors.Count, "no errors (" + string.Join("; ", errors) + ")");
-			Check.Equal(30, catalog.Parts.Count, "six lines of five levels");
+			Check.Equal(30, catalog.Parts.Count(p => p.Skin == null), "six lines of five levels");
+			Check.Equal(194 * 5, catalog.Parts.Count(p => p.Skin != null), "and five levels of each of the 194 skins on the four texture-slot lines");
 			for (var slot = GearSlot.Helmet; slot <= GearSlot.Pack; slot++)
 				Check.That(catalog.Parts.Any(p => p.Slot == slot), "a part for " + slot);
 
@@ -281,10 +282,17 @@ namespace Spacefarer.Harness
 			return Check.NotNull(part, id) ? loadout.Equip(part) : null;
 		}
 
+		/// <summary>The catalogue the mod loads: Gear.xml with the skins in Skins.xml.</summary>
 		internal static GearCatalog Shipped()
 		{
 			var errors = new List<string>();
-			return GearCatalog.Build(ReadCatalog(), errors);
+			return GearCatalog.Build(ReadCatalog(), ReadSkins(), errors);
+		}
+
+		internal static SkinCatalogXml ReadSkins()
+		{
+			using (var reader = new StreamReader(Path.Combine(Repo, "Data", "Spacefarer", "Skins.xml")))
+				return (SkinCatalogXml)new XmlSerializer(typeof(SkinCatalogXml)).Deserialize(reader);
 		}
 
 		private static GearCatalogXml ReadCatalog()

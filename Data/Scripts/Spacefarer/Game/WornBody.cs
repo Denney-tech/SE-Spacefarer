@@ -26,6 +26,9 @@ namespace Spacefarer.Game
 		/// <summary>Set until the server has looked for parts the identity kept from its last body.</summary>
 		public bool Fresh = true;
 
+		/// <summary>Set until the server has checked the skinned parts the body arrived wearing (GearServer.Vet).</summary>
+		public bool Unvetted = true;
+
 		public WornBody(IMyCharacter character)
 		{
 			Character = character;

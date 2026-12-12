@@ -26,6 +26,7 @@ namespace Spacefarer.Game
 		private readonly List<long> m_gone = new List<long>();
 		private readonly GearServer m_server;
 		private readonly GearHud m_hud;
+		private readonly GearLooks m_looks = new GearLooks();
 		private int m_tick;
 
 		/// <param name="server">The server on this machine, or null on a client of a remote server.</param>
@@ -55,6 +56,7 @@ namespace Spacefarer.Game
 		{
 			MyAPIGateway.Utilities.MessageEnteredSender += OnChat;
 			m_hud.Start();
+			SkinTooltips.Apply(SpacefarerSession.Catalog, m_server != null);
 			if (m_server != null)
 				return;
 			var characters = new HashSet<IMyEntity>();
@@ -69,15 +71,24 @@ namespace Spacefarer.Game
 		{
 			MyAPIGateway.Utilities.MessageEnteredSender -= OnChat;
 			m_hud.Unload();
+			m_looks.Unload();
+			SkinTooltips.Remove();
 			if (MyAPIGateway.Entities != null)
 				MyAPIGateway.Entities.OnEntityAdd -= OnEntityAdd;
 			m_bodies.Clear();
 		}
 
-		/// <summary>Runs the gear screen and sets carry on changed bodies. Called every tick.</summary>
+		/// <summary>Moves the worn pieces onto their bones. Called every frame.</summary>
+		public void Draw()
+		{
+			m_looks.Draw();
+		}
+
+		/// <summary>Runs the gear screen and the worn pieces, and sets carry on changed bodies. Called every tick.</summary>
 		public void Update()
 		{
 			m_hud.Update();
+			m_looks.Update();
 			if (m_server != null || ++m_tick % CheckTicks != 0)
 				return;
 			m_gone.Clear();

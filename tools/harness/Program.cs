@@ -29,6 +29,14 @@ namespace Spacefarer.Harness
 			EquipmentChecks.Report();
 			ScreenChecks.Sheet();
 			ScreenChecks.Model();
+			LookChecks.Placement();
+			LookChecks.ShippedLooks();
+			LookChecks.Errors();
+			SkinChecks.ShippedSkins();
+			SkinChecks.SkinErrors();
+			SkinChecks.Rules();
+			SkinChecks.Proofs();
+			SkinChecks.Equip();
 
 			Console.WriteLine(Check.Passes + " passed, " + Check.Failures + " failed");
 			return Check.Failures;
