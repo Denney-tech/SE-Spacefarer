@@ -217,17 +217,46 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      rigid and one per bone, split at the joints. They're built from each base suit's own surface around the bone,
      pushed out, thickened and trimmed, then hand-detailed (ridges, rivets, trims). Models without generated pieces
      get the vanilla suit's pieces scaled in game by their measured bone lengths (shoulder width, limb lengths). 3a's
-     attachment code stays; only the `Gear.xml` piece data changes. Research first: writing `.mwm` files (Keen's
-     MwmBuilder from the mod SDK, or a Blender add-on), and the suit meshes from `dump-character`. First test case
-     (user, 2026-12-12): an armoured skeleton, the `Skeleton` character from Workshop 3819335522 (Skeleton
-     Character, already rendered in SE Character Viewer), fitted in viewer shots; check the mod still works then.
+     attachment code stays; only the `Gear.xml` piece data changes. First test case (user, 2026-12-12): an armoured
+     skeleton, the `Skeleton` character from Workshop 3819335522 (Skeleton Character, already rendered in SE
+     Character Viewer), fitted in viewer shots; check the mod still works then.
+   - **Thrusters in the armour** (user, 2026-12-12):
+     - **Housings:** the breastplate, the pauldrons and the Pack carry thruster housings. The breastplate and Pack
+       enclose the game's chest and back pods, with a vent at each of a pod's 5 flames.
+     - **Types:** Ion (electric, strong in space, weak in atmosphere), Hydrogen, and a high-performance O2+H2 type
+       that burns both. Each is a line with tiers that differ in thrust, fuel use and flame colour.
+     - **The Pack sets the type** (fuel, flame colour); armour thrusters add thrust and nozzles in the Pack's type.
+     - **Without the plugin:** flames stay at the game's pods and the armour hides its own nozzles. The thruster
+       stats are tracked and labelled as needing the plugin, like the jetpack stats now.
+     - **With the client plugin:** the armour shows its nozzles with their own flames. The plugin may also hide the
+       pods and the pods' flames, but only when the worn armour covers every vector.
+   - **3c research (2026-12-12):**
+     - **Model pipeline:** Blender 4.5 + SEUT 1.2.1 + its MWMBuilder are installed; SOM-EM-Sensor builds models
+       headless with them (`blender/build_block.py`, `tools/build.py`).
+     - **Shapes:** a `dump-character` dump holds every vertex with its bone weights (`character.bin`, 16 floats a
+       vertex, a flat triangle list grouped by material). Shells can come from any model the viewer loads, the
+       skeleton included. The viewer draws a mod's `.mwm` by its full path.
+     - **Pods:** they can't be hidden by a mod. The chest pod is part of the `Gear` material (with the harness) and
+       the back pod of `Backpack` (with the tanks), both opaque.
+     - **Flames:** `MyRenderComponentCharacter.InitJetpackThrusts` places 5 flames at each `Jetpack/Thrusts/ThrustBone`
+       (`FrontJetpackDummy_01`, `BackJetpackDummy_01`). They point along the dummy's Forward, Left, Right and
+       Backward (each `SideFlameOffset`, 0.1 m out) and Up (`FrontFlameOffset`, 0.04 m out). On the vanilla model,
+       Up points out of the body and the other four run along it (toward the head and the legs, left and right).
+     - **Pod size:** each pod is an octagonal disc about 0.27 m across and 0.1 m thick, centred on its dummy.
+     - **Other models:** every dumped model has both dummies: vanilla male and female, the skeleton, Synth,
+       Helldiver and SEAF. So housings anchored on the dummies line up with the flames on each of them.
+     - **No per-body jetpack for a mod:** fuel, thrust, power use, atmosphere effect and flame colours all come from
+       the character definition (`MyCharacterJetpackComponent.Init`, `MyRenderComponentCharacter`), shared by every
+       body using it. With no `FuelConverter/FuelId` the jetpack runs on electricity (the old ion jetpack).
 4. **Offline rendering:** the viewer and `dump-character` are built (SE Character Viewer, 2026-12-11). Left for this
    mod: mounting Spacefarer and its plugins in the viewer, and render checks for each part, once phase 3 has parts.
 5. **Steam skins as gear:** themed stats per set, set and rarity bonuses, cosmetic overrides (the parts themselves
    are phase 3b).
 6. **Plugins:** server (jetpack, tanks and suit energy per character; skin ownership checks bound to the sender with `CheckResultSteamID`; removing an NPC set),
    client (movement and jetpack prediction; applying an owned skin from the gear screen). The handshake that turns
-   the labels off.
+   the labels off. Thrusters (3c): each body's jetpack type, thrust and fuel (server), O2+H2 burning both gases,
+   flame colours, flames at the armour's own nozzles, and hiding the pods and their flames when the armour covers
+   every vector (client).
 7. **API** for other mods, then Hired Hands' crew wearing gear (in Hired Hands, once Spacefarer reaches the
    milestone the user sets; its crew containers can carry the five buffs, see "Phase 1 findings").
 8. **Later:** experience, skills and progression unlocks; durability; station stores, loot and the gear fabricator.
