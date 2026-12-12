@@ -208,8 +208,9 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      ownership line to the skinned items' tooltips. Scenario `SkinnedParts` checks the catalogue, tabs and refusals on
      a dedicated server.
    - **Untested until the user plays it:** the painting (textures, colour, restoring the wardrobe pick, other players'
-     bodies, the game re-applying skins), the tabs in the terminal, the tooltips, and the wardrobe proof on single
-     player and a hosted game. The gear screen doesn't show when proofs lapse yet. Known gaps, all the game's own: on a
+     bodies, the game re-applying skins), the tabs in the terminal, the tooltips, the wardrobe proof on single
+     player and a hosted game, and the arrival check (a loaded or rebuilt body wearing skinned parts: held until its
+     player joins, then owned parts worn and refused ones returned; the scenarios stand in for the join). The gear screen doesn't show when proofs lapse yet. Known gaps, all the game's own: on a
      hosted game every joined player counts as owning every DLC, and a client can send a skin id the host owns.
 4. **Offline rendering:** the viewer and `dump-character` are built (SE Character Viewer, 2026-12-11). Left for this
    mod: mounting Spacefarer and its plugins in the viewer, and render checks for each part, once phase 3 has parts.
