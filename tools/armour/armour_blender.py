@@ -13,6 +13,9 @@ Pieces (design notes: .claude/docs/armour-research.md):
   style, with a recessed vaned nozzle for the straight-out flame and a flared nozzle in each rim face where the game
   starts each side flame.
 - Fauld (SE_RigSpine3): the band below it, overlapped by the plate so the torso can bend.
+- Pauldrons (SE_RigL/RUpperarm): a domed cap and two lames, each lapping over the one above, open toward the neck
+  and armpit, with a three-nozzle thruster block on the cap's rear face: its exits covered (no flames there without
+  the client plugin), or open (PauldronLOpen, PauldronROpen) with the nozzles written to NAME.nozzles.json.
 
 The torso's outer surface comes from rays cast at it from outside on a cylinder grid round the spine. Gaps (a
 skeleton's ribs) are closed, the surface is mirrored, held a little off the body and fitted with flat facets.
@@ -809,7 +812,154 @@ def fauld(trees):
     return parts
 
 
-PIECES = {"Breastplate": ("SE_RigRibcage", breastplate), "Fauld": ("SE_RigSpine3", fauld)}
+# --- pauldrons ---------------------------------------------------------------------------------------------------
+
+NOZZLES = []              # (model-space position, direction, radius) of a piece's own nozzles, for the client plugin
+P_NA, P_NB = 16, 37       # rows down from the pole, columns round it
+HEAD_PARTS = ("Head", "Neck", "Eye", "Helmet")
+HAND_PARTS = ("Forearm", "Palm", "Thumb", "Index", "Middle", "Ring", "Little", "Weapon")
+# the cap, then two lames, each lapping over the one above (alpha: degrees from the pole; beta: round it, 90 is
+# down the arm; the side toward the neck and armpit stays open below the cap)
+LAMES = (("cap", 3, 40, -180, 180), ("lame1", 35, 56, -40, 220), ("lame2", 51, 72, -20, 200))
+
+
+def shoulder_tree():
+    """Everything a pauldron may rest on: the body without the head and the hands and forearms."""
+    sel = np.array([i for n, i in BONES.items() if any(k in n for k in HEAD_PARTS + HAND_PARTS)])
+    idx, w = V[:, 8:12].astype(int), V[:, 12:16]
+    total = w.sum(1)
+    share = (np.isin(idx, sel) * w).sum(1) / np.where(total > 0, total, 1)
+    return tri_tree((share < 0.5).reshape(-1, 3).all(1))
+
+
+def shoulder_frame(side):
+    """The shoulder joint, the pole (up and out), and the tangents: e2 down the arm's outside, e1 with e1 x e2 = p."""
+    rot, J = bone_matrix("SE_Rig%sUpperarm" % side)
+    lateral = np.array([-1.0 if side == "L" else 1.0, 0.0, 0.0])
+    up = np.array([0.0, 1.0, 0.0])
+    p = lateral + 0.75 * up
+    p /= np.linalg.norm(p)
+    e2 = lateral - up
+    e2 -= p * (e2 @ p)
+    e2 /= np.linalg.norm(e2)
+    e1 = np.cross(e2, p)
+    return J, p, e1, e2
+
+
+def sphere_dirs(p, e1, e2, A, B):
+    A, B = np.radians(A), np.radians(B)
+    return (np.cos(A)[..., None] * p + np.sin(A)[..., None] *
+            (np.cos(B)[..., None] * e1 + np.sin(B)[..., None] * e2))
+
+
+def sphere_surface(tree, J, D, reach=0.4):
+    """Radius from J of the first surface met coming in along -D; closed over gaps, smoothed, off the body."""
+    raw = np.full(D.shape[:2], np.nan)
+    for idx in np.ndindex(raw.shape):
+        o = J + D[idx] * reach
+        hit = tree.ray_cast(tuple(o), tuple(-D[idx]), reach)
+        if hit[0] is not None:
+            raw[idx] = reach - hit[3]
+    base = np.where(np.isfinite(raw), raw, -np.inf)
+    closed = shrink(grow(base, 5), 5)
+    closed = fill(np.where(np.isfinite(closed), closed, np.nan))
+    floor = grow(base, 5)
+    floor = blur(np.where(np.isfinite(floor), floor, closed), 3, 2) + GAP
+    return np.maximum(blur(closed, 5, 3) + GAP, floor), floor
+
+
+def grid_rim(P, N, out, wrap):
+    """Points round a grid's outline pushed out by out along N (rows i, columns j). A grid that wraps round its
+    columns has only its last row as an outline."""
+    na, nb = P.shape[:2]
+    if wrap:
+        idx = [(na - 1, j) for j in range(nb - 1)]
+    else:
+        idx = [(i, 0) for i in range(na)] + [(na - 1, j) for j in range(1, nb)] + \
+              [(i, nb - 1) for i in range(na - 2, -1, -1)] + [(0, j) for j in range(nb - 2, 0, -1)]
+    idx = idx[::2]
+    return np.array([P[i, j] + N[i, j] * out for i, j in idx]), np.array([N[i, j] for i, j in idx])
+
+
+def pauldron(trees, side, open_nozzles):
+    tree = trees["shoulder"]
+    J, p, e1, e2 = shoulder_frame(side)
+    parts = []
+    shells = {}
+    plate, rims, bolts = bmesh.new(), bmesh.new(), bmesh.new()
+    lift = 0.0
+    for name, a0, a1, b0, b1 in LAMES:
+        A, B = np.meshgrid(np.linspace(a0, a1, P_NA // 2 if name != "cap" else P_NA),
+                           np.linspace(b0, b1, P_NB), indexing="ij")
+        D = sphere_dirs(p, e1, e2, A, B)
+        smooth, floor = sphere_surface(tree, J, D)
+        na, nb = A.shape
+        kb = sorted({int(round(x * (nb - 1))) for x in np.linspace(0, 1, 13)})
+        ka = sorted({0, na // 2, na - 1})
+        r = facet(smooth, floor, ka, kb) + lift
+        P = J + D * r[..., None]
+        shells[name] = (A, B, D, r, P)
+        grid_bm(plate, P, np.ones((na - 1, nb - 1), bool))
+        pts, out = grid_rim(P, D, THICK * 0.5, name == "cap")
+        tube(rims, pts, out, RIM_R * 0.8)
+        for b in (0.2, 0.5, 0.8):                              # a bolt row on each lame
+            j = int(round(b * (nb - 1)))
+            hexbolt(bolts, P[na // 2, j] + D[na // 2, j] * THICK, D[na // 2, j], r=0.0045)
+        lift += THICK + 0.003                                  # the next lame laps over this one
+    pole = J + p * (shells["cap"][3][0].mean() + THICK)
+    hexbolt(bolts, pole, p, r=0.009, h=0.005)
+    parts.append(("pauldron", make("pauldron", plate, mat("paint")), dict(thickness=THICK, flat=True, dissolve=0.5)))
+    parts.append(("rims", make("rims", rims, mat("paint")), {}))
+    parts.append(("bolts", make("bolts", bolts, mat("metal")), {}))
+    parts += rcs_cluster(shells["cap"], open_nozzles)
+    return parts
+
+
+def rcs_cluster(cap, open_nozzles):
+    """A small three-nozzle thruster block (out, back, up) on the cap's rear face, in the MMU's corner style. Closed:
+    a cover plate over each exit (no flames there without the plugin). Open: the nozzles, recorded for the plugin."""
+    A, B, D, r, P = cap
+    back = np.array([0.0, 0.0, 1.0])
+    i = int(np.argmin(np.abs(A[:, 0] - 26)))
+    j = int(np.argmax(D[i] @ back))                            # the column facing most to the back
+    n = D[i, j]
+    c = P[i, j] + n * (THICK + 0.016)
+    up = np.array([0.0, 1.0, 0.0])
+    tb = back - n * (n @ back)
+    tb /= np.linalg.norm(tb)
+    tu = np.cross(n, tb)
+    if tu @ up < 0:
+        tu = -tu
+    size = np.array([0.05, 0.05, 0.034])                       # across (back), across (up), out
+    bm = bmesh.new()
+    box(bm, c, (tb, tu, n), size)
+    body = make("rcs", bm, mat("dark"))
+    cutter = bmesh.new()
+    exits = []
+    for d, depth in ((n, size[2] / 2), (tb, size[0] / 2), (tu, size[1] / 2)):
+        e = c + d * depth
+        exits.append((e, d))
+        cylinder(cutter, e, d, 0.007, 0.011, 0.03, segs=16)    # a flared bore centred on the face
+    cut(body, cutter, mat("black"))
+    parts = [("rcs", body, dict(bevel=0.002))]
+    bm = bmesh.new()
+    for e, d in exits:
+        torus(bm, e + d * 0.002, d, 0.0125, 0.0025, segs=16, sides=6)
+        if open_nozzles:
+            NOZZLES.append((e, d, 0.011))
+        else:
+            cylinder(bm, e + d * 0.0035, d, 0.0145, 0.0145, 0.003, segs=16)   # the cover
+    for a, b in ((1, 1), (1, -1), (-1, 1), (-1, -1)):            # corner bolts on its outer face
+        hexbolt(bm, c + n * (size[2] / 2) + tb * a * 0.018 + tu * b * 0.018, n, r=0.0035, h=0.003)
+    parts.append(("rcs fittings", make("rcs_fittings", bm, mat("metal")), {}))
+    return parts
+
+
+PIECES = {"Breastplate": ("SE_RigRibcage", breastplate), "Fauld": ("SE_RigSpine3", fauld),
+          "PauldronL": ("SE_RigLUpperarm", lambda t: pauldron(t, "L", False)),
+          "PauldronR": ("SE_RigRUpperarm", lambda t: pauldron(t, "R", False)),
+          "PauldronLOpen": ("SE_RigLUpperarm", lambda t: pauldron(t, "L", True)),
+          "PauldronROpen": ("SE_RigRUpperarm", lambda t: pauldron(t, "R", True))}
 
 
 def main():
@@ -831,6 +981,7 @@ def main():
 
     bone_name, build = PIECES[PIECE]
     trees = body_trees()
+    trees["shoulder"] = shoulder_tree()
     bone = bone_matrix(bone_name)
     objs = []
     for _, o, opts in build(trees):
@@ -855,6 +1006,18 @@ def main():
     bpy.ops.wm.save_mainfile()
     out = os.path.join(MODELS, NAME + ".mwm")
     print("ARMOUR result=%s %s %s" % (result, out, "made" if os.path.exists(out) else "MISSING"))
+    if NOZZLES:                                                # in the bone's space, for the client plugin
+        rot, t = bone
+        inv = np.linalg.inv(rot)
+        rows = []
+        for pos, d, radius in NOZZLES:
+            dl = np.asarray(d) @ inv
+            rows.append({"position": [round(float(x), 5) for x in (np.asarray(pos) - t) @ inv],
+                         "direction": [round(float(x), 5) for x in dl / np.linalg.norm(dl)], "radius": radius})
+        side = os.path.join(os.path.dirname(BLEND_OUT), NAME + ".nozzles.json")
+        with open(side, "w", encoding="utf-8") as fh:
+            json.dump({"model": NAME, "bone": bone_name, "nozzles": rows}, fh, indent=1)
+        print("ARMOUR nozzles: %d in %s" % (len(rows), side))
     if not os.path.exists(out):
         sys.exit(1)
 
