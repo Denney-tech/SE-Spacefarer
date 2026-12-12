@@ -53,6 +53,27 @@ namespace Spacefarer.Scenarios
 			return (string)sheet.GetType().GetMethod("Encode").Invoke(sheet, null);
 		}
 
+		/// <summary>
+		/// The pieces the mod's own catalogue (read by the game's XML serializer) gives part <paramref name="partId"/>:
+		/// each as "model|bone|m0,...,m15", or null when it has no such part.
+		/// </summary>
+		public static List<string> Pieces(string partId)
+		{
+			var catalog = SessionType().GetProperty("Catalog", Any).GetValue(null);
+			var part = catalog.GetType().GetMethod("Part").Invoke(catalog, new object[] { partId });
+			if (part == null)
+				return null;
+			var result = new List<string>();
+			foreach (var piece in (IEnumerable)part.GetType().GetField("Pieces").GetValue(part))
+			{
+				var type = piece.GetType();
+				var matrix = (float[])type.GetField("Matrix").GetValue(piece);
+				result.Add(type.GetField("Model").GetValue(piece) + "|" + type.GetField("Bone").GetValue(piece) + "|" + string.Join(",", matrix));
+			}
+
+			return result;
+		}
+
 		/// <summary>True when the mod tracks the body with <paramref name="entityId"/>.</summary>
 		public static bool Tracks(long entityId)
 		{

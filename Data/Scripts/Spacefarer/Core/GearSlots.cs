@@ -25,6 +25,12 @@ namespace Spacefarer.Core
 		/// <summary>The number of slots, for arrays indexed by slot.</summary>
 		public const int Count = (int)GearSlot.Rifle + 1;
 
+		/// <summary>True for the slots drawn as models on bones (<see cref="GearPiece"/>).</summary>
+		public static bool IsModelSlot(GearSlot slot)
+		{
+			return slot == GearSlot.Armour || slot == GearSlot.Pack;
+		}
+
 		/// <summary>True for the slots whose stats count only while the matching tool is in hand.</summary>
 		public static bool IsTool(GearSlot slot)
 		{
