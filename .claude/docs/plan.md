@@ -204,7 +204,7 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      pick or the model's textures when the part comes off. `GearServer` checks a part as it is put on
      (`Core/SkinRules`: DLC through the game's `HasDLC`, base-game skins always, others proven), renews proofs each
      second from the skins the game applied from the wardrobe on single player and hosted games (`Core/SkinProofs`,
-     `SkinProofs.xml`; they count only where they can be made), and says why a part went back. A worn part stays when its proof or DLC goes, but a body arriving in the world (a load, a rebuilt body) has its skinned parts checked once its player is online. Each client adds an
+     `SkinProofs.xml`; they count only where they can be made), and says why a part went back. A worn part stays when its proof or DLC goes, but a body arriving in the world (a load, a rebuilt body) has its skinned parts held (no stats, not sent back) and checked once its player is online. Clients still draw held parts, since they don't know the server's check. Each client adds an
      ownership line to the skinned items' tooltips. Scenario `SkinnedParts` checks the catalogue, tabs and refusals on
      a dedicated server.
    - **Untested until the user plays it:** the painting (textures, colour, restoring the wardrobe pick, other players'
