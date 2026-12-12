@@ -28,7 +28,8 @@ from charview import offline  # noqa: E402  (the viewer's own module)
 # (piece, bone, drawn in the shots): the open pauldrons are for the client plugin, built but not drawn
 PIECES = (("Breastplate", "SE_RigRibcage", True), ("Fauld", "SE_RigSpine3", True),
           ("PauldronL", "SE_RigLUpperarm", True), ("PauldronR", "SE_RigRUpperarm", True),
-          ("PauldronLOpen", "SE_RigLUpperarm", False), ("PauldronROpen", "SE_RigRUpperarm", False))
+          ("PauldronLOpen", "SE_RigLUpperarm", False), ("PauldronROpen", "SE_RigRUpperarm", False),
+          ("Pack", "SE_RigRibcageBone001", True), ("PackOpen", "SE_RigRibcageBone001", False))
 IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 
 

@@ -16,6 +16,9 @@ Pieces (design notes: .claude/docs/armour-research.md):
 - Pauldrons (SE_RigL/RUpperarm): a domed cap and two lames, each lapping over the one above, open toward the neck
   and armpit, with a three-nozzle thruster block on the cap's rear face: its exits covered (no flames there without
   the client plugin), or open (PauldronLOpen, PauldronROpen) with the nozzles written to NAME.nozzles.json.
+- Pack (SE_RigRibcageBone001, the backpack's bone): a back plate fitted over whatever is behind the body (the
+  vanilla backpack, or a skeleton's ribs), the thruster unit on BackJetpackDummy_01, a hydrogen tank up each side
+  and an MMU-style three-nozzle cluster at each corner (covered, or open in PackOpen).
 
 The torso's outer surface comes from rays cast at it from outside on a cylinder grid round the spine. Gaps (a
 skeleton's ribs) are closed, the surface is mirrored, held a little off the body and fitted with flat facets.
@@ -258,30 +261,34 @@ def shell(outline, tree, arms, theta_max, kx, kv):
 
 # --- the chest unit (in the dummy's frame: x, z across the chest, y out of it) -----------------------------------
 
-def _has_pod():
-    """Whether the model has its own pod at the chest dummy (the vanilla suits do; a bare skeleton doesn't)."""
+def use_pod(dummy):
+    """Point the unit at a jetpack dummy (FrontJetpackDummy_01 or BackJetpackDummy_01) and size it for the body. With
+    its own pod there (the vanilla suits) the unit encloses it on a short drum; without one (a bare skeleton) it is
+    as small as the side nozzles' throats allow and stands on a slim neck with braces."""
+    global DU_R, DU_T, UP, POD, UNIT_R, BEZEL_R, FLANGE_R, MOUNT_TOP_R, MOUNT_R, FLAT, HOLE_R
+    DU_R, DU_T = bone_matrix(dummy)
+    UP = DU_R[1] / np.linalg.norm(DU_R[1])                     # the dummy's Up: straight out of the body
     rel = V[:, :3].astype(np.float64).reshape(-1, 3, 3).mean(1) - DU_T
-    h = rel @ UP                                               # out of the chest, from the dummy
+    h = rel @ UP
     rho = np.linalg.norm(rel - h[:, None] * UP, axis=1)
-    return int(((h > -0.07) & (h < 0.04) & (rho < 0.12)).sum()) > 50     # inside the vanilla pod's volume
+    POD = int(((h > -0.07) & (h < 0.04) & (rho < 0.12)).sum()) > 50     # something inside the vanilla pod's volume
+    UNIT_R = 0.165 if POD else 0.128                           # body corner radius (the vanilla pod is 0.136)
+    BEZEL_R = UNIT_R - 0.027
+    FLANGE_R = UNIT_R + 0.007
+    MOUNT_TOP_R, MOUNT_R = (0.150, 0.165) if POD else (0.070, 0.085)   # the mount's top and its foot on the plate
+    FLAT = UNIT_R * math.cos(math.radians(22.5))
+    HOLE_R = MOUNT_R * math.cos(math.radians(22.5)) - 0.022    # the plate's opening, inside the mount's foot
 
 
-POD = _has_pod()
-# With a pod the unit encloses it on a short drum; without one it is as small as the side nozzles' throats allow and
-# stands on a slim neck with braces.
-UNIT_R = 0.165 if POD else 0.128     # body corner radius (the vanilla pod is 0.136)
 UNIT_FACE = 0.022         # body face, out from the dummy
 UNIT_BACK = -0.050        # its back; the mount carries it from the plate (the vanilla pod reaches 0.08 in)
-BEZEL_R, BEZEL_TOP = UNIT_R - 0.027, 0.034
-FLANGE_R = UNIT_R + 0.007
-MOUNT_TOP_R, MOUNT_R = (0.150, 0.165) if POD else (0.070, 0.085)   # the mount's top and its foot on the plate
+BEZEL_TOP = 0.034
 NOZZLE_R = 0.058          # the straight-out flame's recess (that flame starts 0.04 out)
 NOZZLE_FLOOR = 0.027      # in front of the vanilla pod's face (0.025 out)
 SIDE_THROAT = 0.098       # each side nozzle's throat, just inside where the game starts its flame (0.1 out)
 SIDE_R0, SIDE_R1 = 0.014, 0.028   # its radius at the throat and at the body's flat
-FLAT = UNIT_R * math.cos(math.radians(22.5))
-HOLE_R = MOUNT_R * math.cos(math.radians(22.5)) - 0.022      # the plate's opening, inside the mount's foot
-CLEAR_H = -0.036          # the plate's highest point (out of the chest) round the unit: below its side nozzles
+CLEAR_H = -0.036          # the plate's highest point (out of the body) round the unit: below its side nozzles
+use_pod("FrontJetpackDummy_01")
 
 
 def unit_pos(local):
@@ -756,25 +763,25 @@ def chest_unit():
         e = np.array(e, dtype=np.float64)
         s0, s1 = SIDE_THROAT, UNIT_R + 0.05
         k = (SIDE_R1 - SIDE_R0) / (FLAT - SIDE_THROAT)
-        cylinder(c, unit_pos(e * (s0 + s1) / 2), unit_dir(e), SIDE_R0, SIDE_R0 + k * (s1 - s0), s1 - s0, segs=20)
-    cylinder(c, unit_pos((0, NOZZLE_FLOOR + 0.1, 0)), unit_dir((0, 1, 0)), NOZZLE_R, NOZZLE_R, 0.2, segs=32)
+        cylinder(c, unit_pos(e * (s0 + s1) / 2), unit_dir(e), SIDE_R0, SIDE_R0 + k * (s1 - s0), s1 - s0, segs=14)
+    cylinder(c, unit_pos((0, NOZZLE_FLOOR + 0.1, 0)), unit_dir((0, 1, 0)), NOZZLE_R, NOZZLE_R, 0.2, segs=24)
     cut(body, c, mat("black"))
     parts.append(("unit", body, dict(bevel=0.003)))
     bm = bmesh.new()
     octagon_prism(bm, BEZEL_R, UNIT_FACE - 0.002, BEZEL_TOP, unit_pos)
     bezel = make("bezel", bm, mat("dark"))
     c = bmesh.new()
-    cylinder(c, unit_pos((0, NOZZLE_FLOOR + 0.1, 0)), unit_dir((0, 1, 0)), NOZZLE_R, NOZZLE_R, 0.2, segs=32)
+    cylinder(c, unit_pos((0, NOZZLE_FLOOR + 0.1, 0)), unit_dir((0, 1, 0)), NOZZLE_R, NOZZLE_R, 0.2, segs=24)
     cut(bezel, c, mat("black"))
     parts.append(("bezel", bezel, dict(bevel=0.002)))
     bm = bmesh.new()
     octagon_prism(bm, FLANGE_R, UNIT_BACK - 0.002, UNIT_BACK + 0.012, unit_pos)
     parts.append(("flange", make("flange", bm, mat("dark")), dict(bevel=0.002)))
     bm = bmesh.new()                                           # lips, vanes, hub, bolts
-    torus(bm, unit_pos((0, BEZEL_TOP + 0.001, 0)), unit_dir((0, 1, 0)), NOZZLE_R + 0.004, 0.004)
+    torus(bm, unit_pos((0, BEZEL_TOP + 0.001, 0)), unit_dir((0, 1, 0)), NOZZLE_R + 0.004, 0.004, segs=24, sides=6)
     for e in ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)):
         e = np.array(e, dtype=np.float64)
-        torus(bm, unit_pos(e * (FLAT + 0.004)), unit_dir(e), SIDE_R1 + 0.003, 0.004, segs=20, sides=6)
+        torus(bm, unit_pos(e * (FLAT + 0.004)), unit_dir(e), SIDE_R1 + 0.003, 0.004, segs=14, sides=5)
     for k in range(8):
         a = math.radians(22.5 + 45 * k)
         dirl = np.array([math.cos(a), 0, math.sin(a)])
@@ -939,27 +946,156 @@ def rcs_cluster(cap, open_nozzles):
     for d, depth in ((n, size[2] / 2), (tb, size[0] / 2), (tu, size[1] / 2)):
         e = c + d * depth
         exits.append((e, d))
-        cylinder(cutter, e, d, 0.007, 0.011, 0.03, segs=16)    # a flared bore centred on the face
+        cylinder(cutter, e, d, 0.007, 0.011, 0.03, segs=10)    # a flared bore centred on the face
     cut(body, cutter, mat("black"))
     parts = [("rcs", body, dict(bevel=0.002))]
     bm = bmesh.new()
     for e, d in exits:
-        torus(bm, e + d * 0.002, d, 0.0125, 0.0025, segs=16, sides=6)
+        torus(bm, e + d * 0.002, d, 0.0125, 0.0025, segs=10, sides=4)
         if open_nozzles:
             NOZZLES.append((e, d, 0.011))
         else:
-            cylinder(bm, e + d * 0.0035, d, 0.0145, 0.0145, 0.003, segs=16)   # the cover
+            cylinder(bm, e + d * 0.0035, d, 0.0145, 0.0145, 0.003, segs=10)   # the cover
     for a, b in ((1, 1), (1, -1), (-1, 1), (-1, -1)):            # corner bolts on its outer face
         hexbolt(bm, c + n * (size[2] / 2) + tb * a * 0.018 + tu * b * 0.018, n, r=0.0035, h=0.003)
     parts.append(("rcs fittings", make("rcs_fittings", bm, mat("metal")), {}))
     return parts
 
 
+# --- the pack ----------------------------------------------------------------------------------------------------
+
+PACK_W, PACK_Y0, PACK_Y1 = 0.165, 1.03, 1.53   # the back plate: half width, bottom and top (model space)
+PACK_NX, PACK_NY = 40, 41
+TANK_R, TANK_Y0, TANK_Y1 = 0.034, 1.06, 1.46   # a hydrogen tank up each side
+
+
+def back_tree():
+    """What a back plate rests on: the body without the arms, and without anything inside the back pod's volume."""
+    arm = arm_share().reshape(-1, 3)
+    centres = V[:, :3].astype(np.float64).reshape(-1, 3, 3).mean(1)
+    return tri_tree((arm < 0.5).all(1) & (np.linalg.norm(centres - DU_T, axis=1) > 0.15))
+
+
+def height_map(tree, X, Y):
+    """How far back the body reaches at each (x, y), seen from behind; mirrored, closed over gaps, off the body."""
+    raw = np.full(X.shape, np.nan)
+    for idx in np.ndindex(X.shape):
+        hit = tree.ray_cast((X[idx], Y[idx], 1.5), (0.0, 0.0, -1.0), 3.0)
+        if hit[0] is not None:
+            raw[idx] = 1.5 - hit[3]
+    base = np.where(np.isfinite(raw), raw, -np.inf)
+    base = np.maximum(base, base[::-1])
+    closed = shrink(grow(base, 5), 5)
+    closed = fill(np.where(np.isfinite(closed), closed, np.nan))
+    floor = grow(base, 7)
+    floor = blur(np.where(np.isfinite(floor), floor, closed), 5, 3) + GAP
+    return np.maximum(blur(closed, 5, 4) + GAP, floor), floor
+
+
+def corner_cluster(bm_body, bm_fit, c, out, side, vert, open_nozzles, cutter):
+    """An MMU-style corner block with three nozzles: straight back, out to its side, and up or down."""
+    n = np.array([0.0, 0.0, 1.0])
+    sx = np.array([side, 0.0, 0.0])
+    sy = np.array([0.0, vert, 0.0])
+    size = (0.046, 0.046, 0.036)
+    centre = c + n * (size[2] / 2 - 0.004)
+    box(bm_body, centre, (np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), n), size)
+    for d, depth in ((n, size[2] / 2), (sx, size[0] / 2), (sy, size[1] / 2)):
+        e = centre + d * depth
+        cylinder(cutter, e, d, 0.0065, 0.010, 0.028, segs=10)
+        torus(bm_fit, e + d * 0.002, d, 0.0115, 0.0025, segs=10, sides=4)
+        if open_nozzles:
+            NOZZLES.append((e, d, 0.010))
+        else:
+            cylinder(bm_fit, e + d * 0.0035, d, 0.0135, 0.0135, 0.003, segs=10)
+
+
+def pack(trees, open_nozzles):
+    global MOUNT_TOP_R, MOUNT_R, HOLE_R
+    use_pod("BackJetpackDummy_01")
+    # on the back a full pack body is right however far the dummy stands off: always a solid housing, never a neck
+    MOUNT_TOP_R, MOUNT_R = UNIT_R * 0.92, UNIT_R * 1.25
+    HOLE_R = MOUNT_R * math.cos(math.radians(22.5)) - 0.022
+    tree = back_tree()
+    X, Y = np.meshgrid(np.linspace(-PACK_W, PACK_W, PACK_NX), np.linspace(PACK_Y0, PACK_Y1, PACK_NY), indexing="ij")
+    smooth, floor = height_map(tree, X, Y)
+    z = facet(smooth, floor, knots_u(np.linspace(-1, 1, 7), PACK_NX), sorted({0, 10, 20, 30, 40}))
+    P = np.stack([X, Y, z], -1)
+    N = np.zeros_like(P)
+    N[..., 2] = 1.0
+    rel = P - DU_T                                             # kept below the unit's side nozzles round it
+    h = rel @ UP
+    rho = np.linalg.norm(rel - h[..., None] * UP, axis=-1)
+    w = np.clip((UNIT_R + 0.045 - rho) / 0.03, 0.0, 1.0)
+    z = np.maximum(z - w * np.clip(h - CLEAR_H, 0, None) / max(UP[2], 0.3), floor)
+    P = np.stack([X, Y, z], -1)
+    rel = P - DU_T
+    h = rel @ UP
+    rho = np.linalg.norm(rel - h[..., None] * UP, axis=-1)
+    rho_f = 0.25 * (rho[:-1, :-1] + rho[1:, :-1] + rho[:-1, 1:] + rho[1:, 1:])
+    hole = rho_f < HOLE_R
+    seam = np.zeros(hole.shape, bool)
+    seam[(PACK_NX - 1) // 2] = True                            # a centre seam
+    print("ARMOUR pack: back %.3f-%.3f m, pod %s" % (z.min(), z.max(), POD))
+
+    parts = []
+    bm = bmesh.new()
+    grid_bm(bm, P, ~hole & ~seam)
+    parts.append(("pack", make("pack", bm, mat("paint")), dict(thickness=THICK, flat=True, dissolve=0.4)))
+    bm = bmesh.new()
+    grid_bm(bm, P + N * 0.002, seam & ~hole)
+    parts.append(("seam", make("seam", bm, mat("black")), dict(thickness=0.003, flat=True)))
+    bm = bmesh.new()
+    pts, out = grid_rim(P, N, THICK * 0.5, False)
+    tube(bm, pts, out, RIM_R)
+    parts.append(("rim", make("rim", bm, mat("paint")), {}))
+    # tanks up the sides, strapped to the plate
+    tanks, fit = bmesh.new(), bmesh.new()
+    for side in (-1, 1):
+        i = 0 if side < 0 else PACK_NX - 1
+        zt = float(z[i].max()) + TANK_R * 0.6
+        x = side * (PACK_W + TANK_R * 0.55)
+        mid = np.array([x, (TANK_Y0 + TANK_Y1) / 2, zt])
+        cylinder(tanks, mid, np.array([0.0, 1.0, 0.0]), TANK_R, TANK_R, TANK_Y1 - TANK_Y0, segs=14)
+        for y in (TANK_Y0, TANK_Y1):                               # domed ends, valve on top
+            cylinder(tanks, np.array([x, y + (0.008 if y > mid[1] else -0.008), zt]), np.array([0.0, 1.0, 0.0]),
+                     TANK_R * (0.95 if y > mid[1] else 0.75), TANK_R * (0.75 if y > mid[1] else 0.95), 0.016, segs=14)
+        cylinder(fit, np.array([x, TANK_Y1 + 0.024, zt]), np.array([0.0, 1.0, 0.0]), 0.010, 0.010, 0.02, segs=10)
+        for y in (TANK_Y0 + 0.08, TANK_Y1 - 0.08):                # straps
+            torus(fit, np.array([x, y, zt]), np.array([0.0, 1.0, 0.0]), TANK_R + 0.003, 0.004, segs=14, sides=4)
+    parts.append(("tanks", make("tanks", tanks, mat("paint")), dict(bevel=0.002)))
+    # corner clusters, bolted to the plate's corners
+    body, cutter = bmesh.new(), bmesh.new()
+    for side in (-1, 1):
+        for vert in (-1, 1):
+            i = 2 if side < 0 else PACK_NX - 3
+            j = 2 if vert < 0 else PACK_NY - 3
+            corner_cluster(body, fit, P[i, j] + N[i, j] * THICK, N[i, j], side, vert, open_nozzles, cutter)
+    blocks = make("rcs", body, mat("dark"))
+    cut(blocks, cutter, mat("black"))
+    parts.append(("rcs", blocks, dict(bevel=0.002)))
+    for x in (-0.5, 0.5):                                      # bolts along the plate, clear of the unit
+        for v in (0.25, 0.75):
+            i, j = at_u_n(x, PACK_NX), int(round(v * (PACK_NY - 1)))
+            if rho[i, j] > UNIT_R + 0.02:
+                hexbolt(fit, P[i, j] + N[i, j] * THICK, N[i, j])
+    parts.append(("fittings", make("pack_fittings", fit, mat("metal")), {}))
+    parts.append(("mount", mount(P, h), dict(bevel=0.002)))
+    parts += chest_unit()
+    return parts
+
+
+def at_u_n(u, n):
+    return int(round((u + 1) / 2 * (n - 1)))
+
+
 PIECES = {"Breastplate": ("SE_RigRibcage", breastplate), "Fauld": ("SE_RigSpine3", fauld),
           "PauldronL": ("SE_RigLUpperarm", lambda t: pauldron(t, "L", False)),
           "PauldronR": ("SE_RigRUpperarm", lambda t: pauldron(t, "R", False)),
           "PauldronLOpen": ("SE_RigLUpperarm", lambda t: pauldron(t, "L", True)),
-          "PauldronROpen": ("SE_RigRUpperarm", lambda t: pauldron(t, "R", True))}
+          "PauldronROpen": ("SE_RigRUpperarm", lambda t: pauldron(t, "R", True)),
+          "Pack": ("SE_RigRibcageBone001", lambda t: pack(t, False)),
+          "PackOpen": ("SE_RigRibcageBone001", lambda t: pack(t, True))}
 
 
 def main():
