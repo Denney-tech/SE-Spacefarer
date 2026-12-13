@@ -1074,6 +1074,7 @@ def height_map(tree, X, Y):
     closed = fill(np.where(np.isfinite(closed), closed, np.nan))
     floor = grow(base, 7)
     floor = blur(np.where(np.isfinite(floor), floor, closed), 5, 3) + GAP
+    floor = np.maximum(floor, base + GAP)                      # as surface(): the blur may dip below a measured hit
     return np.maximum(blur(closed, 5, 4) + GAP, floor), floor
 
 
