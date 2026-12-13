@@ -248,7 +248,10 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
        Up points out of the body and the other four run along it (toward the head and the legs, left and right).
      - **Pod size:** each pod is an octagonal disc about 0.27 m across and 0.1 m thick, centred on its dummy.
      - **Other models:** every dumped model has both dummies: vanilla male and female, the skeleton, Synth,
-       Helldiver and SEAF. So housings anchored on the dummies line up with the flames on each of them.
+       Helldiver and SEAF. So housings anchored on the dummies line up with the flames on each of them. The
+       exception is the No Suits mod's `SE_astronautNoSuit` (Workshop 2269671355, no helmet or jetpack; the third
+       test body, user 2026-12-12): its rig is vanilla minus the two dummies, so the generator places them from the
+       vanilla dummy-to-parent offsets. Without dummies the game draws no flames on that body.
      - **No per-body jetpack for a mod:** fuel, thrust, power use, atmosphere effect and flame colours all come from
        the character definition (`MyCharacterJetpackComponent.Init`, `MyRenderComponentCharacter`), shared by every
        body using it. With no `FuelConverter/FuelId` the jetpack runs on electricity (the old ion jetpack).

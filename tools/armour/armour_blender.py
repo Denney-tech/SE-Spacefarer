@@ -55,9 +55,26 @@ V = np.fromfile(os.path.join(DUMP, "character.bin"), dtype=np.float32).reshape(-
 BONES = {b["name"]: i for i, b in enumerate(J["bones"])}
 
 
+# The vanilla astronaut's jetpack dummies relative to their parent bones (row vectors: dummy = REL @ parent), measured
+# from Default_Astronaut's dump. Bodies without a jetpack (the No Suits mod) lack the dummies; the units go here.
+DUMMY_REL = {
+    "FrontJetpackDummy_01": ("SE_RigRibcage", [[0.0, 0.0, -1.0, 0.0], [-0.0894, 0.996, 0.0, 0.0],
+                                               [0.996, 0.0894, 0.0, 0.0], [0.16803, 0.23617, -0.00038, 1.0]]),
+    "BackJetpackDummy_01": ("SE_RigRibcageBone001", [[0.0, 0.0, 1.0, 0.0], [0.0876, -0.99616, 0.0, 0.0],
+                                                     [0.99616, 0.0876, 0.0, 0.0], [0.10785, -0.16706, 0.00416, 1.0]]),
+}
+
+
+def bone_absolute(name):
+    if name not in BONES and name in DUMMY_REL:
+        parent, rel = DUMMY_REL[name]
+        return np.array(rel, dtype=np.float64) @ bone_absolute(parent)
+    return np.array(J["bones"][BONES[name]]["absolute"], dtype=np.float64).reshape(4, 4)
+
+
 def bone_matrix(name):
     """The bone's bind-pose absolute transform: (3x3 rotation rows, translation), row vectors (XNA)."""
-    m = np.array(J["bones"][BONES[name]]["absolute"], dtype=np.float64).reshape(4, 4)
+    m = bone_absolute(name)
     return m[:3, :3], m[3, :3]
 
 

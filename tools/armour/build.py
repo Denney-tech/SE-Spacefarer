@@ -20,7 +20,7 @@ VIEWER = os.path.join(os.path.dirname(ROOT), "SE-Character-Viewer")
 BLENDER = r"C:\Program Files\Blender Foundation\Blender 4.5\blender.exe"
 OUT = os.path.join(HERE, "out")
 MODELS = os.path.join(ROOT, "Models", "Spacefarer", "Armour")
-BODIES = ("Default_Astronaut", "Skeleton@3819335522")
+BODIES = ("Default_Astronaut", "Skeleton@3819335522", "SE_astronautNoSuit@2269671355")   # suit, bones, no suit or helmet
 
 sys.path.insert(0, VIEWER)
 from charview import offline  # noqa: E402  (the viewer's own module)
