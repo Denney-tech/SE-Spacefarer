@@ -31,9 +31,12 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
 ## Design
 
 ### Slots and parts
-- **Slots** (user, 2026-12-10): Helmet, Suit, Gloves, Boots (texture slots), Armour and Pack (attached models; Pack
-  also carries the jetpack and carry stats), plus tool skins as gear (welder, grinder, drill, rifle) with tool
-  stats.
+- **Slots** (user, 2026-12-10): Helmet, Suit, Gloves, Boots (texture slots), Armour and Pack (attached models),
+  plus tool skins as gear (welder, grinder, drill, rifle) with tool stats.
+- **Pack items** (user, 2026-12-12): the one Pack slot takes jetpacks (thrust, type), storage backpacks (carry
+  volume) and combined jetpack-and-storage items. With no jetpack worn the mod keeps the game's jetpack off
+  (`IMyControllableEntity.EnabledThrusts`/`SwitchThrusts`, on the server and the controlling client) and the armour
+  carries no thruster housings.
 - **Parts:** each part is a physical item, one subtype per level (`SF_Helmet_Mk1` to `Mk5`), so the level is plain
   data and needs no per-item storage. A part definition (Spacefarer's own XML, read by Core) gives its slot, level,
   stats, look (asset-modifier set or model, bone, offset) and whether each stat needs a plugin.
@@ -226,6 +229,14 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      - **Types:** Ion (electric, strong in space, weak in atmosphere), Hydrogen, and a high-performance O2+H2 type
        that burns both. Each is a line with tiers that differ in thrust, fuel use and flame colour.
      - **The Pack sets the type** (fuel, flame colour); armour thrusters add thrust and nozzles in the Pack's type.
+     - **Only with a jetpack** (user, 2026-12-12): the armour's housings appear only while a Pack item with a jetpack
+       is worn. Without one, the breastplate and pauldrons are plain plates; on the vanilla astronaut the breastplate
+       still covers the chest pod (a mod can't hide it) with a closed cover. Each such piece is built in both forms.
+     - **Character skins** (user, 2026-12-12; character skins only, no block-armour skins or DLC block meshes): an
+       armour part gets a character skin set at crafting and keeps it, as 3b's suit parts do, with the same
+       ownership checks. Skins are textures only (an asset modifier lists texture swaps per material, no models),
+       and their textures are mapped to the astronaut's UVs, so the generator makes each set's armour textures
+       matching its style (colours, pattern, finish) from the set's own textures.
      - **Thrusters sit on the armour** (user, 2026-12-12): on a model whose jetpack dummies stand off the body (the
        skeleton), the units sit on the armour, not out at the dummies. Their nozzles go in each piece's
        `.nozzles.json` so the client plugin can move the flames there; until then such a model's flames show in
