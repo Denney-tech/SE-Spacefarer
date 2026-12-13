@@ -17,6 +17,10 @@ Plan: .claude/docs/plan.md (gear first; phases and the user's decisions).
   `Data/*_Spacefarer*.sbc` files are generated from it and `Core/BuffTables.cs` by `tools/gen`: edit those, rerun the
   generator, never edit the .sbc files. `Data/Spacefarer/Skins.xml` (the game's character skins) is generated too, from
   the game's Content; rerun the generator after a game update.
+- `tools/armour/build.py`, `tools/bodies/build.py`: the art tools (Blender 4.5 with SEUT; usage in each docstring).
+  Run them with SE Character Viewer's Python, which takes their shots. Output goes to their `out/` (not committed).
+  MPFB runs with `--factory-startup`, SEUT runs without it (it needs the user's add-on settings); never save the
+  user's Blender preferences.
 - `Plugin/`: CometWorks server-plugin-template layout (`ClientPlugin`, `ServerPlugin`, `Shared`); read
   `Plugin/README.md`. Its descriptors list `Data/Scripts/Spacefarer/Core` as a source directory.
 

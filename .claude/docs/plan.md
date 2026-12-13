@@ -247,10 +247,97 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
        pods and the pods' flames, but only when the worn armour covers every vector.
    - **Order** (user, 2026-12-12): 3c ends as the fitting tool (`tools/armour`, its own pull request, no models
      shipped). Then **3d, bodies** (MakeHuman CC0 male and female in three builds, heads, base-layer textures, viewer
-     sheets, the mod-only body-hiding scenario); **3e, layering** (Suit slot, skinned layers, Top and Bottoms,
-     two-form helmets, gloves and boots, no-suit rules and the breathing mask, jetpacks gating the armour thrusters,
-     Pack items); **3f, per-skin sets** (all 48 sets, every slot and tier). The plugin's hiding of covered parts and
-     its body shapes come after.
+     sheets); **3e, layering** (Suit slot, skinned layers, Top and Bottoms, two-form helmets, gloves and boots,
+     no-suit rules and the breathing mask, jetpacks gating the armour thrusters, Pack items, swappable heads, and the
+     mod-only body-hiding scenario, moved from 3d on 2026-12-12); **3f, per-skin sets** (all 48 sets, every slot and
+     tier). The plugin's hiding of covered parts and its body shapes come after.
+   - **3d result (2026-12-13, `tools/bodies`):**
+     - **Built:** 10 bodies: male and female, slim, average and heavy, with the default head, plus the african and
+       asian heads on each average build. Each is a SE character model on Keen's own astronaut rig (Mod SDK FBX,
+       identical for both sexes), MPFB's weights mapped onto SE's bones, SE's texture maps, exported with SEUT under
+       `Models\Characters\Spacefarer` (SEUT re-imports a character's FBX correctly only below a `Characters`
+       folder). Shots and sheets come from the viewer.
+     - **Test mod only for now** (user, 2026-12-13): `tools/bodies/build.py` writes the models, textures and
+       definitions (clones of the vanilla astronaut of each sex) to `tools/bodies/out/mod`, which is not committed.
+       The bodies ship later; their textures (about 550 MB of DDS for 12 bodies, each with its own) need cutting down
+       or sharing first.
+     - **Picking a body needs no plugin:** the game's Character screen (`MyGuiScreenLoadInventory`, the wardrobe)
+       lists every character definition that is `Public` and `UsableByPlayer` (both default to true).
+     - **Heads are tool choices** (user, 2026-12-12): a skin, hair, brows, eye colour and race mix per head, baked into
+       the body until 3e's swappable heads. In 3e players swap heads and hairstyles in the mod, and men get facial
+       hair too (user, 2026-12-13); the asian female keeps bob01 (over one eye) until then.
+     - **Base layer** (user, 2026-12-12): athletic by default (generated top and shorts; the female top black with
+       grey trim), underwear as the variant (male: the generated shorts; female: MakeHuman CC0 top and panties). The
+       fabric is paintable by the suit colour. **The skin stays skin** (user, 2026-12-13): nothing is painted on it;
+       the garment meshes alone are the default covering, so the skin's paint mask is empty.
+     - **Safe for work** (user, 2026-12-12): men and women always keep underwear when otherwise undressed. The base
+       bodies keep their anatomy; nothing is smoothed on them. Only the garments are shaped, and a slight bump through
+       a top is fine.
+     - **SE's joints are the suit's** (tested 2026-12-13): the clips set every bone's position as well as its
+       rotation (`MyCharacterBone.SetCompleteTransform`, applied each frame by `MyAnimationControllerComponent`). A
+       test model with its left knee and below moved 5 cm down sampled the Idle clip with its knee on the vanilla spot
+       (SE Offline's `dump-character`), so a model can't carry its own skeleton. A natural body sits around SE's pivots.
+     - **Natural fit** (user, 2026-12-13; `fit_to_se`):
+       - **One scale per body,** in girth as well as length, from its legs, spine and arms against SE's (about 0.98
+         male, 1.10 female). Stretching each bone along its length alone had made the bodies long and thin, the
+         female's fingers most of all (up to 50% longer than her own).
+       - **Shoulders:** the body's own (`BODY_SHOULDERS`, 0 = natural); SE's are about 4 cm wider on the female, and
+         its collarbones start 4 cm further out on both.
+       - **Fingers and feet:** their own lengths, pointing where SE's (gloves, boots) do; the wrists stay on SE's
+         joints, where tools are held.
+       - **Barefoot height:** SE's ankles are at boot height, so the body drops until its soles touch the floor (about
+         3 cm), shorter than the booted astronaut by the soles; the forearms and hands stay put. SE's foot points
+         down to the boot's toe, so each foot is first turned heel down until heel and ball sit level (3.5 degrees
+         female, under 1 male).
+       - **Knees stay on SE's knee** (2026-12-13): the drop shortens the thigh and lengthens the shin instead. A lowered
+         knee slid forward along the level thigh when seated while the shin's slid down, and the leg folded above the
+         kneecap.
+       - The viewer shows no tearing in crouching, sitting, walking, waving, ladders or pointing.
+       - **Hands on controls:** the knuckles stay on SE's pivots (the palm 7 to 11% longer than the body's own), so
+         curled fingers close on a control's grip as the glove does; the finger joints past them keep their lengths.
+     - **The goal for every pose** (user, 2026-12-13): keep MakeHuman's natural look while the pose stays aligned with
+       the world and the props the character uses. Positions shift with gear: a fully suited body comes close to the
+       vanilla astronaut's suit, each layer in between keeps as much of the natural look as it can.
+     - **Seats** (2026-12-13): `build.py --seats` draws each body in six seats beside the vanilla astronaut of its sex
+       (control seat, captain's chair, standing helm, open fighter cockpit, passenger seat, desk). The viewer's
+       `--seat` places it as the game does (SE Offline's `dump-seats`: the seat model's `character` dummy, the
+       seat's clip for that character, the backpack hidden where the seat hides it). Hands close on the control seat's
+       and helm's sticks; on the open fighter cockpit even the vanilla glove hovers over its stick (Keen's clip), and
+       ours matches it.
+     - **Seat contacts, measured** (`build.py --check-seats`, `seat_blender.py`: per region, the gap straight back or
+       down to the seat, the floor or the body's own thighs, in cm, 10th percentile; 2026-12-13):
+       - The vanilla suit sinks into every backrest (1 to 5 cm) and cushion (2 to 9 cm). Our upper backs touch the
+         backrest in all chairs but the control seat (2 cm off, male) and the desk (6 to 9 cm; the suit is 4 cm off
+         there too); the lumbar gap of 2 to 9 cm is a natural back's curve.
+       - Cushions differ per seat, not per body: ours sink 2 to 6 cm in the captain's chair and the open cockpit but
+         float 2 to 3 cm in the control seat and at the desk and 4 to 5 cm in the passenger seat. Keen placed the hips
+         at a different height in each clip for the suit, so no mesh offset fits all.
+       - The passenger seat's palms rest on the thighs; ours stay 2 to 4 cm above them, as the
+         suit's thick thighs filled that gap. The captain's chair leaves our feet 2 to 3 cm above the floor.
+       - No vanilla clip fits a thinner body better (the candidate sitting clips tried in the passenger seat, control
+         seat and desk): each one that seats the hips loses the back or the hands.
+     - **Next phase, poses with props** (notes, 2026-12-13), each checked against the vanilla astronaut:
+       - **Our own seat clips first** (user, 2026-12-13): `MyCockpit` maps a seat's sit animation through the sitter's
+         definition (`AnimationNameToSubtypeName`, the `AnimationMappings` in Characters.sbc), so each body, and later
+         each gear layer, can sit in its own clip: Keen's with the hips lowered onto the cushion, the arms solved back
+         onto the controls and the palms onto the lap, checked with `--check-seats`. Needs a character-animation
+         pipeline (SEUT only animates block subparts; Keen's MwmBuilder builds clips from FBX, to research).
+       - the other seats (the 60 `dump-seats` lists: industrial, buggy, rover, speeder, jump seats, couches,
+         toilets, the lab desk) and the lying poses (beds, bunks, the cryo pod and the lab vat);
+       - standing interactions: hand tools (welder, grinder, drill), weapons and their aim, carried items, ladders,
+         the jetpack's flight poses, emotes and pointing, the medical room and the survival kit;
+       - held-tool alignment: tools hang on SE's hand bone, so the palm and grip must meet them as the glove does.
+     - **Next phase, gear layers** (notes, 2026-12-13): the fit becomes per layer of worn gear, not one setting.
+       - **Boots** restore the booted height (no drop: SE's ankle is the boot's) and SE's foot length; barefoot keeps
+         the drop.
+       - **Suits** move the shoulders toward SE's (`BODY_SHOULDERS` toward 1) and the bulk toward the vanilla suit;
+         a suit's mesh is fitted over the body as it stands in that layer.
+       - **Gloves** restore SE's finger lengths, so a gloved hand grips as the vanilla glove does.
+       - **The game's model is one mesh,** so each combination of layers that moves the body is its own fitted model
+         (or the client plugin's cached models, see body shapes below); the layers the mod can swap without moving
+         the body are drawn over it as now.
+     - **Hair:** MakeHuman's blonde tint is a shader (litsphere) that SE lacks, so tinted hair comes out grey; heads use
+       hair whose own texture has the colour.
    - **Gear by skin and suit** (user, 2026-12-12; this widens 3c):
      - **A unique set per skin:** each of the 48 character skins gets its own meshes for every slot, shaped to its
        theme and to each item's purpose (stat themes and cosmetic sets alike), growing with the tier.
