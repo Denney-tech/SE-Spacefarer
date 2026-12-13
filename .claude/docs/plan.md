@@ -245,6 +245,12 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
        stats are tracked and labelled as needing the plugin, like the jetpack stats now.
      - **With the client plugin:** the armour shows its nozzles with their own flames. The plugin may also hide the
        pods and the pods' flames, but only when the worn armour covers every vector.
+   - **Order** (user, 2026-12-12): 3c ends as the fitting tool (`tools/armour`, its own pull request, no models
+     shipped). Then **3d, bodies** (MakeHuman CC0 male and female in three builds, heads, base-layer textures, viewer
+     sheets, the mod-only body-hiding scenario); **3e, layering** (Suit slot, skinned layers, Top and Bottoms,
+     two-form helmets, gloves and boots, no-suit rules and the breathing mask, jetpacks gating the armour thrusters,
+     Pack items); **3f, per-skin sets** (all 48 sets, every slot and tier). The plugin's hiding of covered parts and
+     its body shapes come after.
    - **Gear by skin and suit** (user, 2026-12-12; this widens 3c):
      - **A unique set per skin:** each of the 48 character skins gets its own meshes for every slot, shaped to its
        theme and to each item's purpose (stat themes and cosmetic sets alike), growing with the tier.
