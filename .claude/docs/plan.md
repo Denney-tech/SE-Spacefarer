@@ -245,6 +245,47 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
        stats are tracked and labelled as needing the plugin, like the jetpack stats now.
      - **With the client plugin:** the armour shows its nozzles with their own flames. The plugin may also hide the
        pods and the pods' flames, but only when the worn armour covers every vector.
+   - **Gear by skin and suit** (user, 2026-12-12; this widens 3c):
+     - **A unique set per skin:** each of the 48 character skins gets its own meshes for every slot, shaped to its
+       theme and to each item's purpose (stat themes and cosmetic sets alike), growing with the tier.
+     - **Suit slot:** every other slot fits the body with or without a suit, on any body (the skeleton can wear a
+       suit and a helmet whose glass visor shows the skull).
+     - **Helmets have two forms:** a sealed space helmet over a suit, and its headwear form without one (a
+       headlamp, themed headgear).
+     - **No suit:** exposed (the helmet can't seal: the body breathes the surrounding air, and vacuum and cold hurt),
+       but a jetpack and tanks can still be worn. Some helmets carry a breathing-mask trait: without a suit they let
+       the body breathe in a thin atmosphere, and a mask shows on the face.
+     - **Base body, the "Skyrim approach"** (user, 2026-12-12): our own anatomically correct, safe-for-work male and
+       female bodies from MakeHuman's CC0 core assets (since 2020 the base mesh, targets and proxies are CC0; take
+       assets only from MakeHuman's own library), rigged to SE's skeleton with the astronaut's weights, offered as
+       Spacefarer's characters. All gear is drawn over them: rigid pieces per bone, bending items (suits, clothes) as
+       skinned layers copying the body's bone poses. The standard suit starts from Keen's astronaut suit mesh without
+       its head, so the 48 skins paint it as they do now.
+       - **Covered body parts:** the body is split into regions; the client plugin hides what gear covers, as the game
+         hides the backpack. Without it, gear sits just outside the body. A scenario tests whether the mod alone can
+         hide the whole body and draw its regions itself (and whether flames and held tools survive that).
+       - **Clothes** are gear worn under suits, armour and other gear, hidden when fully covered (as by the airtight
+         suit).
+       - **Base layer** (never uncovered): athletic wear by default; a full bodysuit and underwear-only are variants to
+         choose from. The mesh carries no explicit anatomy and the base layer always covers it.
+       - **Clothes slots:** Top and Bottoms. **Gloves and Boots** work like helmets: sealed space gloves and boots
+         over a suit, ordinary gloves and footwear without one.
+       - **Heads** (user, 2026-12-12): MakeHuman CC0 faces and hairstyles per sex; a head is its own skinned piece on
+         the body's rig, chosen without the plugin and seen by everyone.
+       - **SE models have no blend shapes** (the `.mwm` format holds vertices, bone weights, LODs and no morph
+         targets). The renderer's only runtime-model hook (`MyRenderProxy.AddRuntimeModel`, unused by the game) takes
+         positions, normals, tangents and UVs, no bone weights, so it can't make a skinned body.
+       - **Body types** (user, 2026-12-12): slim, average and heavy per sex, each a character with all gear fitted to
+         it. The builds differ mostly in muscle: heavy is bulky but healthy, never obese; on the female bodies the
+         build also sets the bust size.
+       - **Later, plugin body shapes:** the generator stores MakeHuman's targets as per-vertex offsets for the body
+         and for each gear piece (re-fitted on the morphed body); the plugin blends them by the player's sliders,
+         writes skinned `.mwm` files to a cache and loads them as that character's models; only slider values sync.
+         First a test that a plugin can load a character model from a cache file at runtime. Viewers without the
+         plugin see the nearest body type.
+       - The No Suits mod's body (Workshop 2269671355) stays a test body only. Its author, who also made the Male and
+         Female character variety packs (2198705862, 2189492499: whole character models with their own faces), asks
+         for no re-uploads.
    - **3c research (2026-12-12):**
      - **Model pipeline:** Blender 4.5 + SEUT 1.2.1 + its MWMBuilder are installed; SOM-EM-Sensor builds models
        headless with them (`blender/build_block.py`, `tools/build.py`).
