@@ -43,11 +43,12 @@ def body_name(subtype):
 def build(body, only):
     subtype, _, mod = body.partition("@")
     mods = (mod,) if mod else ()
-    dump = offline.dump(subtype, mods)
+    dump = None                                                # dumped on the first piece built (not for shots only)
     entries = []
     for piece, bone, drawn in PIECES:
         name = "SF_%s_%s" % (piece, body_name(subtype))
         if not only or piece in only:
+            dump = dump or offline.dump(subtype, mods)
             log = os.path.join(OUT, name + ".log")
             with open(log, "w", encoding="utf-8") as fh:
                 r = subprocess.run([BLENDER, "--background", "--python-exit-code", "1", "--python",
@@ -92,7 +93,11 @@ def shots(subtype, mods, name, parts):
     for tag, view in VIEWS:
         rows[0].append(shot(subtype, mods, os.path.join(OUT, "%s_bare_%s.png" % (name, tag)), view))
         rows[1].append(shot(subtype, mods, os.path.join(OUT, "%s_%s.png" % (name, tag)), view, parts))
+    if not any(rows[0] + rows[1]):                             # keep the last sheet rather than an empty one
+        print("error: no shot of %s succeeded; its sheet was not redrawn" % subtype, file=sys.stderr)
+        return False
     print(sheet(rows, os.path.join(OUT, name + "_sheet.png"), subtype))
+    return True
 
 
 def sheet(rows, out, title, height=600, pad=8, label=28):
@@ -126,12 +131,19 @@ def main():
     ap.add_argument("--no-shots", action="store_true")
     ap.add_argument("--shots-only", action="store_true")
     a = ap.parse_args()
-    only = {"(none)"} if a.shots_only else {p for p in a.pieces.split(",") if p}
+    only = {p for p in a.pieces.split(",") if p}
+    unknown = sorted(only - {p for p, _, _ in PIECES})
+    if unknown:
+        ap.error("unknown --pieces %s; known: %s" % (",".join(unknown), ",".join(p for p, _, _ in PIECES)))
+    if a.shots_only:
+        only = {"(none)"}                                       # matches no piece: build nothing
     os.makedirs(OUT, exist_ok=True)
+    failed = 0
     for body in a.bodies or BODIES:
         result = build(body, only)
-        if not a.no_shots:
-            shots(*result)
+        if not a.no_shots and not shots(*result):
+            failed += 1
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":

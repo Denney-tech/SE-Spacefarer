@@ -42,7 +42,7 @@ from mathutils.bvhtree import BVHTree
 argv = sys.argv[sys.argv.index("--") + 1:]
 DUMP, NAME, PIECE, MOD_DIR, BLEND_OUT = argv[:5]
 MODELS = os.path.join(MOD_DIR, "Models", "Spacefarer", "Armour")
-MATLIBS = os.path.join(r"C:\Users\denne\SEUT-Assets", "Materials")
+MATLIBS = None                                                 # SEUT's material libraries, found by matlibs()
 TEXEL = 0.40                                                   # UV units per metre (Keen's block parts)
 UV_SHIFT = 0.37                                                # the tile's edges off the pieces (they sit near the bone)
 SHARP_ANGLE = math.radians(35)
@@ -236,6 +236,7 @@ def surface(tree, theta, Y):
     closed = fill(np.where(np.isfinite(closed), closed, np.nan))
     floor = grow(base, 7)                                      # never inside the body, smooth over its bumps
     floor = blur(np.where(np.isfinite(floor), floor, closed), 5, 3) + GAP
+    floor = np.maximum(floor, base + GAP)                      # the blur may dip below a measured hit near an edge
     smooth = np.maximum(blur(closed, 5, 4) + GAP, floor)
     return smooth, floor, np.isfinite(raw).mean()
 
@@ -464,15 +465,31 @@ class _Reporter:
         print("SEUT %s: %s" % (sorted(kind)[0] if kind else "", msg))
 
 
+def matlibs():
+    """SEUT's material libraries: under SEUT_ASSETS (the assets folder) if set, else SEUT's own asset path."""
+    global MATLIBS
+    if MATLIBS is None:
+        root = os.environ.get("SEUT_ASSETS")
+        if not root:
+            addon = bpy.context.preferences.addons.get("space-engineers-utilities")
+            root = getattr(addon.preferences, "asset_path", "") if addon else ""
+        path = os.path.join(bpy.path.abspath(root), "Materials") if root else ""
+        if not os.path.isdir(path):
+            raise SystemExit("error: SEUT's material libraries not found at %r; set SEUT_ASSETS to the SEUT assets "
+                             "folder, or SEUT's asset path in Blender" % path)
+        MATLIBS = path
+    return MATLIBS
+
+
 def vanilla(name):
     """A game material, linked from SEUT's libraries (the export names it and never redefines it)."""
     for m in bpy.data.materials:
         if m.name == name and m.library is not None:
             return m
-    for f in sorted(os.listdir(MATLIBS)):
+    for f in sorted(os.listdir(matlibs())):
         if not f.endswith(".blend"):
             continue
-        with bpy.data.libraries.load(os.path.join(MATLIBS, f), link=True) as (src, dst):
+        with bpy.data.libraries.load(os.path.join(matlibs(), f), link=True) as (src, dst):
             found = name in src.materials
             if found:
                 dst.materials = [name]
@@ -500,6 +517,25 @@ def cut(o, cutter_bm, mat):
     bpy.context.view_layer.objects.active = o
     bpy.ops.object.modifier_apply(modifier="cut")
     bpy.data.objects.remove(cutter)
+
+
+def orient_out(me, body):
+    """Wind a sheet so its faces point away from the body (Solidify thickens along the normals): flip every face
+    when most of them face the nearest body surface. True when it flipped."""
+    inward = 0
+    for p in me.polygons:
+        near = body.find_nearest(p.center)[0]
+        if near is not None and p.normal.dot(p.center - near) < 0:
+            inward += 1
+    if inward * 2 <= len(me.polygons):
+        return False
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    return True
 
 
 def to_blender(me, bone):
@@ -709,9 +745,10 @@ def straps(trees, TH, Y, r, lim):
         if not blocked.any():
             segments.append(np.arange(len(phi)))               # all the way round
         else:
-            first = int(np.argmax(blocked))
-            segments.append(np.arange(0, max(first, 2)))       # this side, then its mirror
-            segments.append(np.arange(len(phi) - 1, len(phi) - 1 - max(first, 2), -1)[::-1])
+            first = int(np.argmax(blocked))                    # each end runs to its own first obstruction
+            last = int(np.argmax(blocked[::-1]))
+            segments.append(np.arange(0, max(first, 2)))
+            segments.append(np.arange(len(phi) - max(last, 2), len(phi)))
         for seg in segments:
             P = points(PH[seg], YY[seg], rr[seg])
             grid_bm(band, P, np.ones((len(seg) - 1, 1), bool))
@@ -1249,7 +1286,9 @@ def main():
     trees["shoulder"] = shoulder_tree()
     bone = bone_matrix(bone_name)
     objs = []
-    for _, o, opts in build(trees):
+    for part, o, opts in build(trees):
+        if opts.get("thickness") and orient_out(o.data, trees["body"]):
+            print("ARMOUR %s: rewound to face out" % part)
         to_blender(o.data, bone)
         finish(o, **opts)
         bpy.context.scene.collection.objects.unlink(o)
@@ -1267,10 +1306,17 @@ def main():
                                                          [m.name for m in whole.data.materials]))
     bpy.ops.wm.save_mainfile()
     seut_utils.get_seut_blend_data().seut.convert_textures = False
+    out = os.path.join(MODELS, NAME + ".mwm")
+    before = os.path.getmtime(out) if os.path.exists(out) else None
     result = seut_export.export(_Reporter(), _Context())
     bpy.ops.wm.save_mainfile()
-    out = os.path.join(MODELS, NAME + ".mwm")
-    print("ARMOUR result=%s %s %s" % (result, out, "made" if os.path.exists(out) else "MISSING"))
+    fresh = os.path.exists(out) and (before is None or os.path.getmtime(out) > before)
+    print("ARMOUR result=%s %s %s" % (result, out, "made" if fresh else "NOT REBUILT"))
+    if result != {"FINISHED"} or not fresh:                   # a failed export may leave the last model in place
+        sys.exit(1)
+    side = os.path.join(os.path.dirname(BLEND_OUT), NAME + ".nozzles.json")
+    if not NOZZLES and os.path.exists(side):                  # this build has none: drop the last build's
+        os.remove(side)
     if NOZZLES:                                                # in the bone's space, for the client plugin
         rot, t = bone
         inv = np.linalg.inv(rot)
@@ -1279,12 +1325,9 @@ def main():
             dl = np.asarray(d) @ inv
             rows.append({"position": [round(float(x), 5) for x in (np.asarray(pos) - t) @ inv],
                          "direction": [round(float(x), 5) for x in dl / np.linalg.norm(dl)], "radius": radius})
-        side = os.path.join(os.path.dirname(BLEND_OUT), NAME + ".nozzles.json")
         with open(side, "w", encoding="utf-8") as fh:
             json.dump({"model": NAME, "bone": bone_name, "nozzles": rows}, fh, indent=1)
         print("ARMOUR nozzles: %d in %s" % (len(rows), side))
-    if not os.path.exists(out):
-        sys.exit(1)
 
 
 main()
