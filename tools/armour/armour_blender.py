@@ -31,7 +31,9 @@ import importlib
 import json
 import math
 import os
+import shutil
 import sys
+import time
 
 import bmesh
 import bpy
@@ -747,8 +749,10 @@ def straps(trees, TH, Y, r, lim):
         else:
             first = int(np.argmax(blocked))                    # each end runs to its own first obstruction
             last = int(np.argmax(blocked[::-1]))
-            segments.append(np.arange(0, max(first, 2)))
-            segments.append(np.arange(len(phi) - max(last, 2), len(phi)))
+            if first >= 2:                                     # a segment needs two clear samples, else none
+                segments.append(np.arange(0, first))
+            if last >= 2:
+                segments.append(np.arange(len(phi) - last, len(phi)))
         for seg in segments:
             P = points(PH[seg], YY[seg], rr[seg])
             grid_bm(band, P, np.ones((len(seg) - 1, 1), bool))
@@ -1308,12 +1312,27 @@ def main():
     seut_utils.get_seut_blend_data().seut.convert_textures = False
     out = os.path.join(MODELS, NAME + ".mwm")
     before = os.path.getmtime(out) if os.path.exists(out) else None
+    backup = out + ".last"                                     # the last good model, put back if this build fails
+    if before is not None:
+        shutil.copy2(out, backup)
+    started = time.time()
     result = seut_export.export(_Reporter(), _Context())
     bpy.ops.wm.save_mainfile()
     fresh = os.path.exists(out) and (before is None or os.path.getmtime(out) > before)
-    print("ARMOUR result=%s %s %s" % (result, out, "made" if fresh else "NOT REBUILT"))
-    if result != {"FINISHED"} or not fresh:                   # a failed export may leave the last model in place
+    # SEUT drops the MWM Builder's result and only files its errors in its issue list
+    errors = [i.text for i in seut_utils.get_seut_blend_data().seut.issues
+              if i.issue_type == "ERROR" and i.timestamp >= started]
+    print("ARMOUR result=%s %s %s%s" % (result, out, "made" if fresh else "NOT REBUILT",
+                                        "; SEUT errors: %s" % errors if errors else ""))
+    if result != {"FINISHED"} or not fresh or errors:
+        if before is not None:
+            shutil.copy2(backup, out)
+            os.remove(backup)
+        elif os.path.exists(out):
+            os.remove(out)
         sys.exit(1)
+    if before is not None:
+        os.remove(backup)
     side = os.path.join(os.path.dirname(BLEND_OUT), NAME + ".nozzles.json")
     if not NOZZLES and os.path.exists(side):                  # this build has none: drop the last build's
         os.remove(side)
