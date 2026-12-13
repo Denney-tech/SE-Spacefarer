@@ -31,9 +31,12 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
 ## Design
 
 ### Slots and parts
-- **Slots** (user, 2026-12-10): Helmet, Suit, Gloves, Boots (texture slots), Armour and Pack (attached models; Pack
-  also carries the jetpack and carry stats), plus tool skins as gear (welder, grinder, drill, rifle) with tool
-  stats.
+- **Slots** (user, 2026-12-10): Helmet, Suit, Gloves, Boots (texture slots), Armour and Pack (attached models),
+  plus tool skins as gear (welder, grinder, drill, rifle) with tool stats.
+- **Pack items** (user, 2026-12-12): the one Pack slot takes jetpacks (thrust, type), storage backpacks (carry
+  volume) and combined jetpack-and-storage items. With no jetpack worn the mod keeps the game's jetpack off
+  (`IMyControllableEntity.EnabledThrusts`/`SwitchThrusts`, on the server and the controlling client) and the armour
+  carries no thruster housings.
 - **Parts:** each part is a physical item, one subtype per level (`SF_Helmet_Mk1` to `Mk5`), so the level is plain
   data and needs no per-item storage. A part definition (Spacefarer's own XML, read by Core) gives its slot, level,
   stats, look (asset-modifier set or model, bone, offset) and whether each stat needs a plugin.
@@ -217,17 +220,114 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      rigid and one per bone, split at the joints. They're built from each base suit's own surface around the bone,
      pushed out, thickened and trimmed, then hand-detailed (ridges, rivets, trims). Models without generated pieces
      get the vanilla suit's pieces scaled in game by their measured bone lengths (shoulder width, limb lengths). 3a's
-     attachment code stays; only the `Gear.xml` piece data changes. Research first: writing `.mwm` files (Keen's
-     MwmBuilder from the mod SDK, or a Blender add-on), and the suit meshes from `dump-character`. First test case
-     (user, 2026-12-12): an armoured skeleton, the `Skeleton` character from Workshop 3819335522 (Skeleton
-     Character, already rendered in SE Character Viewer), fitted in viewer shots; check the mod still works then.
+     attachment code stays; only the `Gear.xml` piece data changes. First test case (user, 2026-12-12): an armoured
+     skeleton, the `Skeleton` character from Workshop 3819335522 (Skeleton Character, already rendered in SE
+     Character Viewer), fitted in viewer shots; check the mod still works then.
+   - **Thrusters in the armour** (user, 2026-12-12):
+     - **Housings:** the breastplate, the pauldrons and the Pack carry thruster housings. The breastplate and Pack
+       enclose the game's chest and back pods, with a vent at each of a pod's 5 flames.
+     - **Types:** Ion (electric, strong in space, weak in atmosphere), Hydrogen, and a high-performance O2+H2 type
+       that burns both. Each is a line with tiers that differ in thrust, fuel use and flame colour.
+     - **The Pack sets the type** (fuel, flame colour); armour thrusters add thrust and nozzles in the Pack's type.
+     - **Only with a jetpack** (user, 2026-12-12): the armour's housings appear only while a Pack item with a jetpack
+       is worn. Without one, the breastplate and pauldrons are plain plates; on the vanilla astronaut the breastplate
+       still covers the chest pod (a mod can't hide it) with a closed cover. Each such piece is built in both forms.
+     - **Character skins** (user, 2026-12-12; character skins only, no block-armour skins or DLC block meshes): an
+       armour part gets a character skin set at crafting and keeps it, as 3b's suit parts do, with the same
+       ownership checks. Skins are textures only (an asset modifier lists texture swaps per material, no models),
+       and their textures are mapped to the astronaut's UVs, so the generator makes each set's armour textures
+       matching its style (colours, pattern, finish) from the set's own textures.
+     - **Thrusters sit on the armour** (user, 2026-12-12): on a model whose jetpack dummies stand off the body (the
+       skeleton), the units sit on the armour, not out at the dummies. Their nozzles go in each piece's
+       `.nozzles.json` so the client plugin can move the flames there; until then such a model's flames show in
+       front of its units.
+     - **Without the plugin:** flames stay at the game's pods and the armour hides its own nozzles. The thruster
+       stats are tracked and labelled as needing the plugin, like the jetpack stats now.
+     - **With the client plugin:** the armour shows its nozzles with their own flames. The plugin may also hide the
+       pods and the pods' flames, but only when the worn armour covers every vector.
+   - **Order** (user, 2026-12-12): 3c ends as the fitting tool (`tools/armour`, its own pull request, no models
+     shipped). Then **3d, bodies** (MakeHuman CC0 male and female in three builds, heads, base-layer textures, viewer
+     sheets, the mod-only body-hiding scenario); **3e, layering** (Suit slot, skinned layers, Top and Bottoms,
+     two-form helmets, gloves and boots, no-suit rules and the breathing mask, jetpacks gating the armour thrusters,
+     Pack items); **3f, per-skin sets** (all 48 sets, every slot and tier). The plugin's hiding of covered parts and
+     its body shapes come after.
+   - **Gear by skin and suit** (user, 2026-12-12; this widens 3c):
+     - **A unique set per skin:** each of the 48 character skins gets its own meshes for every slot, shaped to its
+       theme and to each item's purpose (stat themes and cosmetic sets alike), growing with the tier.
+     - **Suit slot:** every other slot fits the body with or without a suit, on any body (the skeleton can wear a
+       suit and a helmet whose glass visor shows the skull).
+     - **Helmets have two forms:** a sealed space helmet over a suit, and its headwear form without one (a
+       headlamp, themed headgear).
+     - **No suit:** exposed (the helmet can't seal: the body breathes the surrounding air, and vacuum and cold hurt),
+       but a jetpack and tanks can still be worn. Some helmets carry a breathing-mask trait: without a suit they let
+       the body breathe in a thin atmosphere, and a mask shows on the face.
+     - **Base body, the "Skyrim approach"** (user, 2026-12-12): our own anatomically correct, safe-for-work male and
+       female bodies from MakeHuman's CC0 core assets (since 2020 the base mesh, targets and proxies are CC0; take
+       assets only from MakeHuman's own library), rigged to SE's skeleton with the astronaut's weights, offered as
+       Spacefarer's characters. All gear is drawn over them: rigid pieces per bone, bending items (suits, clothes) as
+       skinned layers copying the body's bone poses. The standard suit starts from Keen's astronaut suit mesh without
+       its head, so the 48 skins paint it as they do now.
+       - **Covered body parts:** the body is split into regions; the client plugin hides what gear covers, as the game
+         hides the backpack. Without it, gear sits just outside the body. A scenario tests whether the mod alone can
+         hide the whole body and draw its regions itself (and whether flames and held tools survive that).
+       - **Clothes** are gear worn under suits, armour and other gear, hidden when fully covered (as by the airtight
+         suit).
+       - **Base layer** (never uncovered): athletic wear by default; a full bodysuit and underwear-only are variants to
+         choose from. The mesh carries no explicit anatomy and the base layer always covers it.
+       - **Clothes slots:** Top and Bottoms. **Gloves and Boots** work like helmets: sealed space gloves and boots
+         over a suit, ordinary gloves and footwear without one.
+       - **Heads** (user, 2026-12-12): MakeHuman CC0 faces and hairstyles per sex; a head is its own skinned piece on
+         the body's rig, chosen without the plugin and seen by everyone.
+       - **SE models have no blend shapes** (the `.mwm` format holds vertices, bone weights, LODs and no morph
+         targets). The renderer's only runtime-model hook (`MyRenderProxy.AddRuntimeModel`, unused by the game) takes
+         positions, normals, tangents and UVs, no bone weights, so it can't make a skinned body.
+       - **Body types** (user, 2026-12-12): slim, average and heavy per sex, each a character with all gear fitted to
+         it. The builds differ mostly in muscle: heavy is bulky but healthy, never obese; on the female bodies the
+         build also sets the bust size.
+       - **Later, plugin body shapes:** the generator stores MakeHuman's targets as per-vertex offsets for the body
+         and for each gear piece (re-fitted on the morphed body); the plugin blends them by the player's sliders,
+         writes skinned `.mwm` files to a cache and loads them as that character's models; only slider values sync.
+         First a test that a plugin can load a character model from a cache file at runtime. Viewers without the
+         plugin see the nearest body type.
+       - The No Suits mod's body (Workshop 2269671355) stays a test body only. Its author, who also made the Male and
+         Female character variety packs (2198705862, 2189492499: whole character models with their own faces), asks
+         for no re-uploads.
+   - **3c research (2026-12-12):**
+     - **Model pipeline:** Blender 4.5 + SEUT 1.2.1 + its MWMBuilder are installed; SOM-EM-Sensor builds models
+       headless with them (`blender/build_block.py`, `tools/build.py`).
+     - **Shapes:** a `dump-character` dump holds every vertex with its bone weights (`character.bin`, 16 floats a
+       vertex, a flat triangle list grouped by material). Shells can come from any model the viewer loads, the
+       skeleton included. The viewer draws a mod's `.mwm` by its full path.
+     - **Pods:** they can't be hidden by a mod. The chest pod is part of the `Gear` material (with the harness) and
+       the back pod of `Backpack` (with the tanks), both opaque.
+     - **Hiding the backpack (plugin only):** `Backpack` is a material of the one character model (2,760 of ~23k
+       triangles), not a separate model. `MyCharacter.EnableBag(false)` hides it, back pod included, through
+       `MyRenderProxy.UpdateModelProperties(id, "Backpack", ...)`, as cryo chambers, cockpits with `BackpackEnabled`
+       false and dead bodies do. Neither is on the mod whitelist. The game turns it back on in `Stand()` and
+       re-applies it after sitting, and it is render-side, so the client plugin hides it on every client and again
+       after those calls. The chest pod can't be hidden alone: `Gear` also holds the harness.
+     - **Flames:** `MyRenderComponentCharacter.InitJetpackThrusts` places 5 flames at each `Jetpack/Thrusts/ThrustBone`
+       (`FrontJetpackDummy_01`, `BackJetpackDummy_01`). They point along the dummy's Forward, Left, Right and
+       Backward (each `SideFlameOffset`, 0.1 m out) and Up (`FrontFlameOffset`, 0.04 m out). On the vanilla model,
+       Up points out of the body and the other four run along it (toward the head and the legs, left and right).
+     - **Pod size:** each pod is an octagonal disc about 0.27 m across and 0.1 m thick, centred on its dummy.
+     - **Other models:** every dumped model has both dummies: vanilla male and female, the skeleton, Synth,
+       Helldiver and SEAF. So housings anchored on the dummies line up with the flames on each of them. The
+       exception is the No Suits mod's `SE_astronautNoSuit` (Workshop 2269671355, no helmet or jetpack; the third
+       test body, user 2026-12-12): its rig is vanilla minus the two dummies, so the generator places them from the
+       vanilla dummy-to-parent offsets. Without dummies the game draws no flames on that body.
+     - **No per-body jetpack for a mod:** fuel, thrust, power use, atmosphere effect and flame colours all come from
+       the character definition (`MyCharacterJetpackComponent.Init`, `MyRenderComponentCharacter`), shared by every
+       body using it. With no `FuelConverter/FuelId` the jetpack runs on electricity (the old ion jetpack).
 4. **Offline rendering:** the viewer and `dump-character` are built (SE Character Viewer, 2026-12-11). Left for this
    mod: mounting Spacefarer and its plugins in the viewer, and render checks for each part, once phase 3 has parts.
 5. **Steam skins as gear:** themed stats per set, set and rarity bonuses, cosmetic overrides (the parts themselves
    are phase 3b).
 6. **Plugins:** server (jetpack, tanks and suit energy per character; skin ownership checks bound to the sender with `CheckResultSteamID`; removing an NPC set),
    client (movement and jetpack prediction; applying an owned skin from the gear screen). The handshake that turns
-   the labels off.
+   the labels off. Thrusters (3c): each body's jetpack type, thrust and fuel (server), O2+H2 burning both gases,
+   flame colours, flames at the armour's own nozzles, and hiding the pods and their flames when the armour covers
+   every vector (client).
 7. **API** for other mods, then Hired Hands' crew wearing gear (in Hired Hands, once Spacefarer reaches the
    milestone the user sets; its crew containers can carry the five buffs, see "Phase 1 findings").
 8. **Later:** experience, skills and progression unlocks; durability; station stores, loot and the gear fabricator.

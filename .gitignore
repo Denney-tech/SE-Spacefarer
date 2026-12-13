@@ -14,3 +14,7 @@ desktop.ini
 *.log
 CLAUDE.local.md
 .claude/settings.local.json
+tools/armour/out/
+__pycache__/
+# Generated armour models: none ship until phase 3f picks them
+Models/Spacefarer/Armour/
