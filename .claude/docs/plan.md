@@ -264,10 +264,12 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      - **Picking a body needs no plugin:** the game's Character screen (`MyGuiScreenLoadInventory`, the wardrobe)
        lists every character definition that is `Public` and `UsableByPlayer` (both default to true).
      - **Heads are tool choices** (user, 2026-12-12): a skin, hair, brows, eye colour and race mix per head, baked into
-       the body until 3e's swappable heads.
+       the body until 3e's swappable heads. In 3e players swap heads and hairstyles in the mod, and men get facial
+       hair too (user, 2026-12-13); the asian female keeps bob01 (over one eye) until then.
      - **Base layer** (user, 2026-12-12): athletic by default (generated top and shorts; the female top black with
        grey trim), underwear as the variant (male: the generated shorts; female: MakeHuman CC0 top and panties). The
-       fabric is paintable by the suit colour.
+       fabric is paintable by the suit colour. **The skin stays skin** (user, 2026-12-13): nothing is painted on it;
+       the garment meshes alone are the default covering, so the skin's paint mask is empty.
      - **Safe for work** (user, 2026-12-12): men and women always keep underwear when otherwise undressed. The base
        bodies keep their anatomy; nothing is smoothed on them. Only the garments are shaped, and a slight bump through
        a top is fine.

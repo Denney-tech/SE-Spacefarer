@@ -73,10 +73,14 @@ def build(sex, build_, head, base):
     text = blender("export_blender.py", [blend, name, sex, MOD, TEXSRC], os.path.join(OUT, name + "_export.log"))
     print("\n".join(l for l in text.splitlines() if l.startswith("BODYEXPORT")))
     m = re.search(r"^BODYEXPORT first-person hidden: (.*)$", text, re.M)
-    if not m:
+    if not m or not m.group(1).split():
         raise SystemExit("export of %s printed no first-person list; see its _export.log" % name)
-    with open(hidden_record(name), "w", encoding="utf-8") as fh:
+    record = hidden_record(name)                    # the old record goes with the old model; the new one appears
+    if os.path.exists(record):                      # whole or not at all (a failed write leaves none: rebuild)
+        os.remove(record)
+    with open(record + ".tmp", "w", encoding="utf-8") as fh:
         fh.write(m.group(1).strip() + "\n")
+    os.replace(record + ".tmp", record)
     return name, m.group(1).split()
 
 
@@ -117,6 +121,7 @@ VIEWS = (("front", ["--yaw", "20"]), ("side", ["--yaw", "75"]), ("back", ["--yaw
 
 def shot(name, out, view):
     """Takes one viewer shot; returns its path, or None if it failed (then no older picture is left in its place)."""
+    out = os.path.abspath(out)                              # the viewer runs in its own folder
     if os.path.exists(out):
         os.remove(out)
     py = os.path.join(VIEWER, ".venv", "Scripts", "python.exe")
@@ -251,11 +256,14 @@ def main():
         if not a.shots_only and (not only or name in only):
             made.append((name, sex, build(sex, build_, head, a.base)[1]))
         elif os.path.exists(model):                             # keep the last good build in the definitions
-            if not os.path.exists(hidden_record(name)):
+            hidden = []
+            if os.path.exists(hidden_record(name)):
+                with open(hidden_record(name), encoding="utf-8") as fh:
+                    hidden = fh.read().split()
+            if not hidden:                                      # every body hides at least its head
                 raise SystemExit("error: %s has a model but no record of a good export; rebuild it with --only %s"
                                  % (name, name))
-            with open(hidden_record(name), encoding="utf-8") as fh:
-                made.append((name, sex, fh.read().split()))
+            made.append((name, sex, hidden))
     missing = sorted(only - {n for n, _, _ in made})
     if missing or not made:
         raise SystemExit("error: no model for %s; build it first" % (", ".join(missing) or "any body"))

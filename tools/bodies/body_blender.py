@@ -6,8 +6,8 @@ SEX is male or female; BUILD is slim, average or heavy. Writes OUT_DIR/NAME.blen
 With DUMP_DIR (a dump-character dump of the vanilla astronaut), the body is fitted to SE's skeleton: scaled as a
 whole, its limbs turned and stretched onto SE's joints, keeping its own shoulders, hands and feet, and lowered until
 the bare feet stand on the floor (see fit_to_se).
-The base layer is painted on the skin and worn as garment meshes (BODY_BASE=athletic|underwear): MakeHuman CC0
-clothes where one fits, else garments cut from the body. BODY_HEAD picks the head (see HEADS); BODY_POSES=1 also
+The base layer is garment meshes over plain skin (BODY_BASE=athletic|underwear): MakeHuman CC0 clothes where one
+fits, else garments cut from the body. BODY_HEAD picks the head (see HEADS); BODY_POSES=1 also
 renders test poses. export_blender.py turns NAME.blend into the game's model; build.py runs both for every body.
 """
 import json
@@ -437,9 +437,10 @@ BASE_LAYERS = {
 FABRIC = (0.16, 0.17, 0.19)        # dark grey; in game the paint mask tints it with the player's colour
 HEM = (0.55, 0.57, 0.60)
 
-# Real garment meshes over the painted layer (user, 2026-12-12). MakeHuman community clothes where a CC0 item fits
-# (only items whose pack page and own header both say CC0; see the archive's README), else generated from the body
-# by the same rules as the paint. BODY_BASE picks the variant: athletic (default) or underwear.
+# Real garment meshes, the only covering (user, 2026-12-12; the skin is never painted, 2026-12-13). MakeHuman
+# community clothes where a CC0 item fits (only items whose pack page and own header both say CC0; see the archive's
+# README), else generated from the body by the base layer's rules. BODY_BASE picks the variant: athletic (default) or
+# underwear.
 CLOTHES = os.environ.get("MH_CLOTHES") or os.path.join(os.path.expanduser("~"), ".cache", "spacefarer", "makehuman",
                                                          "clothes_cc0")
 GARMENTS = {
@@ -449,7 +450,7 @@ GARMENTS = {
                   "male": ["gen:shorts"]},          # the shorts pass for briefs too (user)
 }
 BASE = os.environ.get("BODY_BASE", "athletic")
-GARMENT_LIFT = {"top": 0.006, "shorts": 0.004}   # off the skin (metres); the top over the shorts
+GARMENT_LIFT = {"top": 0.008, "shorts": 0.004}   # off the skin (metres); the top clear over the shorts
 COVERED = set()                     # body vertices under the MakeHuman garments (their .mhclo bindings)
 
 
@@ -556,26 +557,33 @@ def top_shape(ax, y, crop):
     return neck_line, ((0.128, 1.37) if crop else (0.128, 1.30))
 
 
-def garment_inside(att, piece):
-    """Signed distance-like value per vertex, positive inside the piece: the paint's rules as smooth bounds, so the
-    garment's edge can be cut along them rather than along the mesh's faces."""
+def garment_inside(att, piece, r=0.012, armhole=0.02):
+    """Signed distance-like value per vertex, positive inside the piece: the base layer's rules as smooth bounds, so
+    the garment's edge can be cut along them rather than along the mesh's faces. Where two bounds meet, the corner is
+    rounded (r metres; the armhole's lower corner by `armhole`): a sharp one left a notch and a step in the cut."""
     import numpy as np
+
+    def smin(a, b, k=r):
+        return 0.5 * (a + b - np.sqrt((a - b) ** 2 + k * k))
+
+    def smax(a, b, k=r):
+        return 0.5 * (a + b + np.sqrt((a - b) ** 2 + k * k))
     spec = BASE_LAYERS["athletic"][SEX]
     x, y, z = att["x"], att["y"], att["z"]
     ax = np.abs(x)
     if piece == "shorts":
         waist, hem_z = spec["shorts"]
-        s = np.minimum(waist - z, z - hem_z)
+        s = smin(waist - z, z - hem_z)
     else:
         bottom, crop = spec["top"]
         neck_line, (arm_edge, arm_z) = top_shape(ax, y, crop)
-        s = np.minimum(np.minimum(z - bottom, neck_line - z), np.maximum(arm_edge - ax, arm_z - z))
-    # The arm and head as smooth bounds too (cut at half weight), so the strap and leg edges stay clean
-    s = np.minimum(s, np.minimum((0.5 - att["arm"]) * 0.05, (0.3 - att["head"]) * 0.05))
-    return s
+        s = smin(smin(z - bottom, neck_line - z), smax(arm_edge - ax, arm_z - z, armhole))
+    # The arm and head as bounds too, so the strap and leg edges stay clean. The arm is cut at 0.65 of its weight,
+    # well out on the arm: at half weight its contour met the armhole's corner and left a tab at the armpit.
+    return smin(s, smin((0.65 - att["arm"]) * 0.05, (0.3 - att["head"]) * 0.05))
 
 
-def drape(pos, faces, floor, smooth_passes=40, edge_passes=3):
+def drape(pos, faces, floor, smooth_passes=40, edge_passes=8):
     """Make a cut-out shell hang like fabric: its cut edges are smoothed along themselves, bumps and dips are
     smoothed away (Taubin, which doesn't shrink), and floor(p) then keeps every vertex off the skin."""
     import numpy as np
@@ -674,8 +682,20 @@ def make_garment(body, moved, rig, piece, image):
     import numpy as np
     from mathutils.bvhtree import BVHTree
     att, on_body = body_attributes(body, moved)
-    s = garment_inside(att, piece)
     me = body.data
+    # Even the arm's weights out over the skin before cutting along them: they change unevenly from vertex to vertex
+    # round the armpit, and the cut followed every wobble (ragged armholes, tabs by the bust). Only this term: the
+    # whole field smoothed swallowed the narrow straps.
+    es = np.array([e.vertices[:] for e in me.edges if on_body[e.vertices[0]] and on_body[e.vertices[1]]])
+    arm = att["arm"].astype(np.float64)
+    for _ in range(6):
+        acc, cnt = np.zeros_like(arm), np.zeros_like(arm)
+        np.add.at(acc, es[:, 0], arm[es[:, 1]])
+        np.add.at(acc, es[:, 1], arm[es[:, 0]])
+        np.add.at(cnt, es[:, 0], 1)
+        np.add.at(cnt, es[:, 1], 1)
+        arm = np.where(cnt > 0, 0.5 * arm + 0.5 * acc / np.maximum(cnt, 1), arm)
+    s = garment_inside(dict(att, arm=arm), piece)
     uv_src = me.uv_layers.active.data
     normals = np.array([v.normal for v in me.vertices])
     names = [vg.name for vg in body.vertex_groups]
@@ -724,6 +744,29 @@ def make_garment(body, moved, rig, piece, image):
         if len(poly) >= 3:
             polys.append(poly)
             uvs.append(puv)
+    # Loose scraps of the cut (a few faces where a bound dips back above zero, by an armhole) are dropped: only
+    # pieces at least a twentieth of the largest stay (the shorts' legs and a top's halves are all large)
+    parent = list(range(len(P)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for poly in polys:
+        for v in poly[1:]:
+            parent[root(v)] = root(poly[0])
+    size = {}
+    for poly in polys:
+        size[root(poly[0])] = size.get(root(poly[0]), 0) + 1
+    keep = [k for k, poly in enumerate(polys) if size[root(poly[0])] * 20 >= max(size.values())]
+    if len(keep) < len(polys):
+        print("BODY garment %s: dropped %d faces in loose scraps" % (piece, len(polys) - len(keep)))
+        used = sorted({v for k in keep for v in polys[k]})
+        remap = {v: i for i, v in enumerate(used)}
+        polys = [[remap[v] for v in polys[k]] for k in keep]
+        uvs = [uvs[k] for k in keep]
+        P, N, W = [P[v] for v in used], [N[v] for v in used], [W[v] for v in used]
     P, N = np.array(P), np.array(N)
     # Lift along smoothed normals: the private-detail smoothing leaves near-degenerate slivers whose own normals point
     # anywhere, and lifting along those scatters the garment into a small crease (it showed as a point on the bust)
@@ -803,7 +846,9 @@ def make_garment(body, moved, rig, piece, image):
                     if hit is not None and dist < 0.05 and (co - hit).dot(normal) < 0.004:
                         co = hit + normal * 0.004
                     v.co = co
-    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.004)
+    # inside the garment only: merging the cut's own vertices (crossings a mm or two from a body vertex) made its
+    # edge jump from one to the next, a zigzag along the hem
+    bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if not v.is_boundary], dist=0.004)
     bm.to_mesh(gm)
     bm.free()
     gm.update()
@@ -917,11 +962,16 @@ def base_layer_coverage(img, hit, layer="athletic"):
     top &= ~armhole & (z <= neck_line)
     fabric = (shorts if "shorts" in pieces else False) | (top if "top" in pieces else False)
     fabric = fabric | (img["cov"] > 0.999)                      # under the MakeHuman garments
-    # Hem bands; one texture serves every generated piece, so a waistband under a generated top would show on it
-    band = (np.abs(z - hem_z) < 0.012) | (np.abs(z - top_bottom) < 0.012)
+    # Hem bands, with soft edges (a hard band stair-stepped along its texels); one texture serves every generated
+    # piece, so a waistband under a generated top would show on it
+    def soft_band(d, half, edge=0.003):
+        return np.clip((half - np.abs(d)) / edge + 0.5, 0.0, 1.0)
+    band = soft_band(z - hem_z, 0.012)
+    if not ("shorts" in pieces and top_bottom < waist):         # a top tucked over the shorts shows no hem: the
+        band = np.maximum(band, soft_band(z - top_bottom, 0.012))   # shorts share the texture and showed it below
     if "top" not in pieces:
-        band |= np.abs(z - waist) < 0.016
-    return fabric.astype(np.float32), (fabric & band).astype(np.float32)
+        band = np.maximum(band, soft_band(z - waist, 0.016))
+    return fabric.astype(np.float32), (fabric * band).astype(np.float32)
 
 
 SE_FABRIC = (0.62, 0.62, 0.62)
@@ -986,7 +1036,8 @@ def align_areolas(body, px):
 
 
 def paint_base_layer(body, moved):
-    """Paint the base layer onto a copy of the body's skin texture; the result becomes the body's diffuse image."""
+    """The generated garments' texture (fabric and hem bands on the body's UVs), and the body's own skin texture,
+    left unpainted, for the game; returns the garment image."""
     import numpy as np
     mat = body.data.materials[0]
     node = next(n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE" and n.image is not None
@@ -1006,16 +1057,11 @@ def paint_base_layer(body, moved):
     img, hit = rasterize(body, att, on_body, w, h)
     fab, hm = base_layer_coverage(img, hit)
 
-    def grow(m, r):
-        out = m.copy()
-        for dy in range(-r, r + 1):
-            for dx in range(-r, r + 1):
-                out = np.maximum(out, np.roll(np.roll(m, dy, 0), dx, 1))
-        return out
-
     def soften(m, r=1):
         return sum(np.roll(np.roll(m, dy, 0), dx, 1) for dy in range(-r, r + 1) for dx in range(-r, r + 1)) / (2 * r + 1) ** 2
-    fabric = soften(np.where(hit, fab, grow(fab, 3)))           # bled past island edges, so seams stay covered
+    # The skin stays skin (user, 2026-12-13): the garment meshes alone cover the body, so nothing is painted on it and
+    # its paint mask is empty (the player's colour tints fabric, never skin). The fabric and hem bands below are the
+    # generated garments' own texture, laid out on the body's UVs, which the garments cut from the body share.
     hem = soften(hm)
     rng = np.random.default_rng(7)
     weave = 1.0 + 0.06 * (rng.random((h, w)) - 0.5)            # a little knit noise
@@ -1026,12 +1072,10 @@ def paint_base_layer(body, moved):
     # (the hems stay grey and unpainted). Saved beside the previews for export_blender.py.
     col_se = np.array(SE_FABRIC, np.float32)[None, None, :] * weave[..., None]
     col_se = col_se * (1 - hem[..., None]) + np.array(HEM, np.float32)[None, None, :] * hem[..., None]
-    skin_se = px[..., :3] * (1 - fabric[..., None]) + col_se * fabric[..., None]
-    save_png(NAME + "_skin_se.png", skin_se)
-    save_png(NAME + "_skin_paint.png", fabric * (1 - hem))
+    save_png(NAME + "_skin_se.png", px[..., :3])
+    save_png(NAME + "_skin_paint.png", np.zeros((h, w), np.float32))
     save_png(NAME + "_garment_se.png", col_se)
     save_png(NAME + "_garment_paint.png", 1 - hem)
-    px[..., :3] = px[..., :3] * (1 - fabric[..., None]) + col * fabric[..., None]
     img = bpy.data.images.new(src.name + "_base", w, h, alpha=True)
     img.pixels.foreach_set(px.ravel())
     img.filepath_raw = os.path.join(OUT, NAME + "_skin.png")
@@ -1043,7 +1087,8 @@ def paint_base_layer(body, moved):
     gimg.filepath_raw = os.path.join(OUT, NAME + "_garment.png")
     gimg.file_format = "PNG"
     gimg.save()
-    print("BODY base layer: %.1f%% of the body's texels covered" % (100.0 * fab[hit].mean()))
+    print("BODY base layer: garment texture made; %.1f%% of the body's texels lie under fabric"
+          % (100.0 * fab[hit].mean()))
     return gimg
 
 
