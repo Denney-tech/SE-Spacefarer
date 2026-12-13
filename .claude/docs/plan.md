@@ -242,6 +242,12 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
        skeleton included. The viewer draws a mod's `.mwm` by its full path.
      - **Pods:** they can't be hidden by a mod. The chest pod is part of the `Gear` material (with the harness) and
        the back pod of `Backpack` (with the tanks), both opaque.
+     - **Hiding the backpack (plugin only):** `Backpack` is a material of the one character model (2,760 of ~23k
+       triangles), not a separate model. `MyCharacter.EnableBag(false)` hides it, back pod included, through
+       `MyRenderProxy.UpdateModelProperties(id, "Backpack", ...)`, as cryo chambers, cockpits with `BackpackEnabled`
+       false and dead bodies do. Neither is on the mod whitelist. The game turns it back on in `Stand()` and
+       re-applies it after sitting, and it is render-side, so the client plugin hides it on every client and again
+       after those calls. The chest pod can't be hidden alone: `Gear` also holds the harness.
      - **Flames:** `MyRenderComponentCharacter.InitJetpackThrusts` places 5 flames at each `Jetpack/Thrusts/ThrustBone`
        (`FrontJetpackDummy_01`, `BackJetpackDummy_01`). They point along the dummy's Forward, Left, Right and
        Backward (each `SideFlameOffset`, 0.1 m out) and Up (`FrontFlameOffset`, 0.04 m out). On the vanilla model,
