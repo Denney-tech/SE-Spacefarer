@@ -57,6 +57,12 @@ def blender(script, args, log, env=None, factory=False):
     return text
 
 
+def hidden_record(name):
+    """Where a successful export's MaterialsDisabledIn1st is kept: a failed attempt's log lacks it, and a kept model
+    must not lose its head's entry to that."""
+    return os.path.join(OUT, name + "_hidden.txt")
+
+
 def build(sex, build_, head, base):
     """Builds and exports one body; returns its definition's MaterialsDisabledIn1st."""
     name = body_name(sex, build_, head, base)
@@ -67,7 +73,11 @@ def build(sex, build_, head, base):
     text = blender("export_blender.py", [blend, name, sex, MOD, TEXSRC], os.path.join(OUT, name + "_export.log"))
     print("\n".join(l for l in text.splitlines() if l.startswith("BODYEXPORT")))
     m = re.search(r"^BODYEXPORT first-person hidden: (.*)$", text, re.M)
-    return name, m.group(1).split() if m else []
+    if not m:
+        raise SystemExit("export of %s printed no first-person list; see its _export.log" % name)
+    with open(hidden_record(name), "w", encoding="utf-8") as fh:
+        fh.write(m.group(1).strip() + "\n")
+    return name, m.group(1).split()
 
 
 def definitions(bodies, base):
@@ -106,6 +116,9 @@ VIEWS = (("front", ["--yaw", "20"]), ("side", ["--yaw", "75"]), ("back", ["--yaw
 
 
 def shot(name, out, view):
+    """Takes one viewer shot; returns its path, or None if it failed (then no older picture is left in its place)."""
+    if os.path.exists(out):
+        os.remove(out)
     py = os.path.join(VIEWER, ".venv", "Scripts", "python.exe")
     env = dict(os.environ, CHARVIEW_CONTENT_ROOTS=MOD)       # the viewer serves textures from listed folders only
     r = subprocess.run([py, "-m", "charview", "shot", out, "--def", name, "--mod", MOD] + view,
@@ -127,7 +140,7 @@ SEATED = ("Default_Astronaut", "SF_Body_MaleAverage", "Default_Astronaut_Female"
 def seat_sheet(out, height=420, pad=6, label=22):
     """One row per seat: the vanilla male, our male, the vanilla female, ours."""
     from PIL import Image, ImageDraw
-    rows = []
+    rows, failed = [], []
     for seat, yaw, pitch in SEATS:
         row = []
         for name in SEATED:
@@ -135,6 +148,8 @@ def seat_sheet(out, height=420, pad=6, label=22):
             ok = shot(name, p, ["--seat", seat, "--yaw", str(yaw), "--pitch", str(pitch), "--t", "0.5",
                                 "--size", "800x800"])
             row.append(Image.open(p).convert("RGB").resize((height, height), Image.LANCZOS) if ok else None)
+            if not ok:
+                failed.append("%s in %s" % (name, seat))
         rows.append((seat, row))
     im = Image.new("RGB", (len(SEATED) * (height + pad) + pad, len(rows) * (height + label) + pad), (21, 24, 30))
     d = ImageDraw.Draw(im)
@@ -146,6 +161,8 @@ def seat_sheet(out, height=420, pad=6, label=22):
             if t:
                 im.paste(t, (x, y + label))
     im.save(out)
+    if failed:                                                  # the sheet stays, with those cells empty
+        raise SystemExit("%s\nerror: seat shots failed for %s" % (out, "; ".join(failed)))
     return out
 
 
@@ -233,11 +250,15 @@ def main():
         model = os.path.join(MOD, "Models", "Characters", "Spacefarer", name + ".mwm")
         if not a.shots_only and (not only or name in only):
             made.append((name, sex, build(sex, build_, head, a.base)[1]))
-        elif os.path.exists(model):                             # keep the last build in the definitions
-            log = os.path.join(OUT, name + "_export.log")
-            text = open(log, encoding="utf-8", errors="replace").read() if os.path.exists(log) else ""
-            m = re.search(r"^BODYEXPORT first-person hidden: (.*)$", text, re.M)
-            made.append((name, sex, m.group(1).split() if m else []))
+        elif os.path.exists(model):                             # keep the last good build in the definitions
+            if not os.path.exists(hidden_record(name)):
+                raise SystemExit("error: %s has a model but no record of a good export; rebuild it with --only %s"
+                                 % (name, name))
+            with open(hidden_record(name), encoding="utf-8") as fh:
+                made.append((name, sex, fh.read().split()))
+    missing = sorted(only - {n for n, _, _ in made})
+    if missing or not made:
+        raise SystemExit("error: no model for %s; build it first" % (", ".join(missing) or "any body"))
     print(definitions(made, a.base))
     if a.no_shots:
         return

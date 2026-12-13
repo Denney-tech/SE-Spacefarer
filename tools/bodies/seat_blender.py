@@ -104,9 +104,10 @@ def signed(tree, pts):
     return out
 
 
-def along(tree, pts, way, inside=0.05, reach=0.3):
+def along(tree, pts, way, inside=0.12, reach=0.3):
     """Gap from each point straight along `way` to the tree's surface: the ray starts `inside` behind the point, so a
-    surface already inside the body gives a negative gap; no surface within `reach`: no value."""
+    surface already inside the body gives a negative gap, down to -inside (12 cm: deeper than any seat sinks a suit,
+    short of a thigh's or a torso's far side); no surface within `reach`: no value."""
     out = np.full(len(pts), np.inf)
     w = Vector(way)
     for k, p in enumerate(pts):

@@ -13,7 +13,6 @@ import importlib
 import os
 import shutil
 import sys
-import time
 
 import bmesh
 import bpy
@@ -391,12 +390,19 @@ def main():
     backup = out + ".last"
     if before_t is not None:
         shutil.copy2(out, backup)
-    started = time.time()
-    result = seut_export.export(_Reporter(), _Context())
-    bpy.ops.wm.save_mainfile()
+    # SEUT keeps its issues in the file with single-precision times (about two minutes apart at today's dates), so
+    # they are cleared here and every error left after the export is this attempt's (a texture that failed to convert
+    # doesn't stop the model). An exception counts as a failure too, and the last good model comes back.
+    issues = seut_utils.get_seut_blend_data().seut.issues
+    issues.clear()
+    try:
+        result = seut_export.export(_Reporter(), _Context())
+        bpy.ops.wm.save_mainfile()
+    except Exception as e:                                      # noqa: BLE001 - reported, then rolled back below
+        print("BODYEXPORT export raised: %r" % e)
+        result = {"CANCELLED"}
     fresh = os.path.exists(out) and (before_t is None or os.path.getmtime(out) > before_t)
-    errors = [i.text for i in seut_utils.get_seut_blend_data().seut.issues
-              if i.issue_type == "ERROR" and i.timestamp >= started]
+    errors = [i.text for i in issues if i.issue_type == "ERROR"]
     print("BODYEXPORT result=%s %s %s%s" % (result, out, "made" if fresh else "NOT REBUILT",
                                             "; SEUT errors: %s" % errors if errors else ""))
     if result != {"FINISHED"} or not fresh or errors:

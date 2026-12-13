@@ -1195,7 +1195,7 @@ def main():
         made = [make_garment(body, moved, rig, g[4:], gimg) for g in GARMENTS[BASE][SEX] if g.startswith("gen:")]
         if made or clothes:
             clear_body(made + clothes, body)
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, NAME + ".blend"))   # clean, for export_blender.py
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, NAME + ".blend"))       # clean, for export_blender.py
     render_views(body)
     if DUMP and os.environ.get("BODY_POSES"):
         meshes = [o for o in bpy.data.objects if o.type == "MESH" and o.parent == rig]

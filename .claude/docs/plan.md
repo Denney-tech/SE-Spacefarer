@@ -303,14 +303,14 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
        and helm's sticks; on the open fighter cockpit even the vanilla glove hovers over its stick (Keen's clip), and
        ours matches it.
      - **Seat contacts, measured** (`build.py --check-seats`, `seat_blender.py`: per region, the gap straight back or
-       down to the seat, the floor or the body's own thighs, in cm; 2026-12-13):
-       - The vanilla suit sinks 1 to 4 cm into every backrest and cushion. Our upper backs touch the backrest in all
-         chairs but the control seat (2 cm off, male) and the desk (6 to 9 cm; the suit is 4 cm off there too); the
-         lumbar gap of 2 to 9 cm is a natural back's curve.
-       - Cushions differ per seat, not per body: ours sink 2 to 4 cm in the captain's chair and the open cockpit but
+       down to the seat, the floor or the body's own thighs, in cm, 10th percentile; 2026-12-13):
+       - The vanilla suit sinks into every backrest (1 to 5 cm) and cushion (2 to 9 cm). Our upper backs touch the
+         backrest in all chairs but the control seat (2 cm off, male) and the desk (6 to 9 cm; the suit is 4 cm off
+         there too); the lumbar gap of 2 to 9 cm is a natural back's curve.
+       - Cushions differ per seat, not per body: ours sink 2 to 6 cm in the captain's chair and the open cockpit but
          float 2 to 3 cm in the control seat and at the desk and 4 to 5 cm in the passenger seat. Keen placed the hips
          at a different height in each clip for the suit, so no mesh offset fits all.
-       - The passenger seat's palms rest on the thighs; ours stay 1 to 3 cm above them (5 at the median), as the
+       - The passenger seat's palms rest on the thighs; ours stay 2 to 4 cm above them, as the
          suit's thick thighs filled that gap. The captain's chair leaves our feet 2 to 3 cm above the floor.
        - No vanilla clip fits a thinner body better (the candidate sitting clips tried in the passenger seat, control
          seat and desk): each one that seats the hips loses the back or the hands.
