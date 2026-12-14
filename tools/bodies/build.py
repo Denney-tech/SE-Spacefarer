@@ -225,6 +225,15 @@ def seat_sheet(out, height=420, pad=6, label=22):
 CHECKED = ("upper-back", "lower-back", "butt", "cushion", "head", "thigh", "calf", "foot", "sole-floor", "hand", "hand-lap", "arm")
 
 
+def default_hidden(name):
+    """The materials a body's model hides by default (its other fit, heads and the suit: 3e's layers), which the seat
+    check must leave out as the game draws nothing of them; none for a body without a layer record."""
+    if not os.path.exists(layers_record(name)):
+        return []
+    with open(layers_record(name), encoding="utf-8") as fh:
+        return sorted(n for n, e in json.load(fh)["materials"].items() if not e["shown"])
+
+
 def check_seats(out, t=0.5):
     """Measure every SEATED body in every SEAT (seat_blender.py): per region, the gap in cm to the seat (or the floor,
     or the body's own thighs for the palms), smallest, 10th percentile and median; prints them side by side."""
@@ -238,7 +247,7 @@ def check_seats(out, t=0.5):
             jobs.append({"seat": seat, "character": name, "clip": clip, "t": t,
                          "dump": offline.dump(name, [MOD], [clip]), "model": offline.model(e["model"], [MOD]),
                          "dummy": e["character"], "cube": 2.5 if e["cube_size"] == "Large" else 0.5,
-                         "hidden": [] if e.get("backpack", True) else ["Backpack"]})
+                         "hidden": default_hidden(name) + ([] if e.get("backpack", True) else ["Backpack"])})
     job_file = os.path.join(OUT, "seat_check_jobs.json")
     with open(job_file, "w", encoding="utf-8") as fh:
         json.dump(jobs, fh, indent=1)
@@ -350,8 +359,12 @@ def layer_sheet(name, sex, height=480, pad=8, label=24):
     vanilla = {}
     failed = []
     for tag, view in LAYER_VIEWS:
+        if tag not in ("front", "face"):                    # the suited rows compare these two
+            continue
         p = os.path.join(OUT, "layers_%s_%s.png" % (VANILLA[sex], tag))
         vanilla[tag] = p if shot(VANILLA[sex], p, view) else None
+        if vanilla[tag] is None:
+            failed.append("vanilla %s" % tag)
     grid = []
     for r, (row, args, suit) in enumerate(rows):
         cells = []
@@ -432,10 +445,15 @@ def check_layers(names, out, frames=4):
     with open(out, encoding="utf-8") as fh:
         results = json.load(fh)
     print("%-34s%s" % ("showing through: vertices / cm", "".join("%30s" % c for c in LAYER_CHECKS)))
+    unmeasured = []
     for r in results:
-        cells = "".join("%30s" % ("%d / %.1f (%s)" % (r[c]["n"], r[c]["cm"], r[c]["clip"]) if r[c]["n"] else "0")
+        cells = "".join("%30s" % ("not measured" if r[c]["n"] is None else
+                                  "%d / %.1f (%s)" % (r[c]["n"], r[c]["cm"], r[c]["clip"]) if r[c]["n"] else "0")
                         for c in LAYER_CHECKS)
         print("%-34s%s" % (r["character"], cells))
+        unmeasured += ["%s %s" % (r["character"], c) for c in LAYER_CHECKS if r[c]["n"] is None]
+    if unmeasured:                                              # no geometry to measure isn't a pass
+        raise SystemExit("error: layer checks without geometry: %s" % ", ".join(unmeasured))
     return out
 
 

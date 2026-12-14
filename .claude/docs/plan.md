@@ -368,8 +368,12 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      - **Hair under helmets** (user, 2026-12-13): nothing is hidden under a helmet. Each long hairstyle gets a short,
        cut variant of the same style that the mod shows silently while a helmet (and suit) is worn; short styles
        need none, and long beards get the same treatment. A helmet without a suit may clip less, by its design. The
-       first sheets showed the ponytail out of the helmet's back where a seat hides the backpack, and the chin under
-       the helmet's rim on the ladder (the head not posed as the helmet is).
+       first sheets showed the ponytail out of the helmet's back where a seat hides the backpack.
+     - **Neck under the helmet** (user, 2026-12-13: adjust the helmet rather than the body): Keen binds helmet and neck
+       seal wholly to the head over no neck; ours bends with the neck bones, so with the head tipped back (ladder)
+       the throat showed under the rim, in front of the collar. Now the helmet's lower rim follows our neck within
+       8 cm of it (head-bound past 12 cm; `RIM_FULL`, `RIM_NONE`), leaving a sliver on the ladder's first frames;
+       and the jaw follows the head (`JAW_BLEND`; MPFB's blend let the chin lag the head by 2 cm, now 0.6).
      - **Stages:** A, the tool (layout, sheets, `--check-layers`; the user judges the sheets before any in-game test).
        B, the mod shows layers: `Core/LayerRules.cs` (worn slots -> shown materials), `GearLooks` merges the masks
        into Paint's dictionary, the masks ship; the user tests in game (shadows, first person, other players, frame

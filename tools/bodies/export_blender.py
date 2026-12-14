@@ -28,7 +28,7 @@ from collections import deque
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Vector, kdtree
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 with open(argv[0], encoding="utf-8") as _fh:
@@ -86,6 +86,25 @@ def hats(x, centres):
     return w
 
 
+JAW_BLEND = (0.15, 0.6)            # head share of head+neck: below the first all neck, above the second all head
+
+
+def rigid_jaw(acc):
+    """Narrows MPFB's head-to-neck blend so the jaw and chin follow the head as Keen's helmet does (rigid on
+    SE_RigHead): left as MPFB weights them, the chin lags the head by up to 2 cm on a ladder (0.6 cm after). The neck
+    below keeps a smooth bend (smoothstep over JAW_BLEND)."""
+    h, n = acc.get("SE_RigHead", 0.0), acc.get("SE_RigNeck", 0.0)
+    if h <= 0 or n <= 0:
+        return
+    lo, hi = JAW_BLEND
+    t = min(max((h / (h + n) - lo) / (hi - lo), 0.0), 1.0)
+    share = t * t * (3 - 2 * t)
+    acc["SE_RigHead"], acc["SE_RigNeck"] = (h + n) * share, (h + n) * (1 - share)
+    for b in ("SE_RigHead", "SE_RigNeck"):
+        if acc[b] <= 0:
+            del acc[b]
+
+
 def se_weights(obj, heads, mpfb_bones):
     """Per vertex {SE bone: weight}. Direct bones map one to one; MPFB's four torso bones are shared out over SE's six
     by height, and its single forearm over SE's three by position along it (they twist the forearm in SE's
@@ -122,6 +141,7 @@ def se_weights(obj, heads, mpfb_bones):
             for bone, w in zip(SPINE_SE, hats(p.z, centres)):
                 if w > 0:
                     acc[bone] = acc.get(bone, 0.0) + torso * w
+        rigid_jaw(acc)
         top = sorted(acc.items(), key=lambda kv: -kv[1])[:MAX_INFLUENCES]
         total = sum(w for _, w in top)
         out.append({b: w / total for b, w in top} if total > 0 else {"SE_RigHead" if p.z > 1.55 else "SE_RigPelvis": 1.0})
@@ -408,9 +428,10 @@ def vanilla_image(rel):
 
 
 def suit_materials(obj, textures):
-    """Keen's astronaut mesh as the Suit layer (booted fit), on his own textures: one material per his, renamed
-    SF_Suit_Booted_<his name> so the game's skins map straight onto them. Backpack keeps its name: the game hides
-    that material by name (MyCharacter.EnableBag) in seats, cryo pods and on dead bodies."""
+    """Keen's astronaut mesh as the Suit layer (booted fit), on his own textures: one material per his, under his own
+    name, so the game's skins (texture changes keyed by his names) map straight onto them and the game still hides
+    Backpack by name (MyCharacter.EnableBag) in seats, cryo pods and on dead bodies. The manifest records each as
+    layer Suit, fit Booted, part <his name>."""
     fields = (("CM", "ColorMetalTexture"), ("NG", "NormalGlossTexture"), ("ADD", "AddMapsTexture"))
     for slot in obj.material_slots:
         if not slot.material.name.startswith("Keen_"):        # his imported ones move aside: ours take the names
@@ -420,11 +441,59 @@ def suit_materials(obj, textures):
         if keen not in textures:
             raise SystemExit("error: Keen's material %s isn't in the vanilla dump" % keen)
         imgs = {node: vanilla_image(textures[keen][f]) for node, f in fields if f in textures[keen]}
-        name = keen if keen == "Backpack" else "SF_Suit_Booted_%s" % keen
+        name = keen
         if bpy.data.materials.get(name) is not None and name not in LAYERS:
             raise SystemExit("error: material name %s is taken" % name)
         slot.material = bpy.data.materials.get(name) or layer_material(name, imgs, SOLID, False,
                                                                        parts=("Suit", "Booted", keen))
+
+
+RIM_FULL, RIM_NONE = 0.08, 0.12   # metres from our neck: the helmet follows the neck within the first, the head past
+RIM_NEAREST = 6                    # our neck vertices blended into each rim vertex's weights
+
+
+def helmet_rim_to_neck(suit, body, faces):
+    """Keen binds his helmet wholly to SE_RigHead over a neck that isn't there. Ours bends with the neck bones, so when
+    the head tips back (a ladder) the rim swings up off the throat and shows it in front of the suit's collar. So the
+    helmet's lower rim follows our neck like a soft neck ring: within RIM_FULL of the neck it takes the neck's weights
+    (blended from its nearest neck vertices), past RIM_NONE it stays on the head, between the two it blends. The visor
+    glass keeps its own bone (the helmet's opening animation)."""
+    picked = {i for f, r in zip(body.data.polygons, faces) if r == "Neck" for i in f.vertices}
+    tree = kdtree.KDTree(len(picked))
+    for i in picked:
+        tree.insert(body.matrix_world @ body.data.vertices[i].co, i)
+    tree.balance()
+    names = {g.index: g.name for g in body.vertex_groups}
+    moved = 0
+    for o in suit:
+        rim = set()
+        for f in o.data.polygons:
+            if o.data.materials[f.material_index].name == "Head":
+                rim.update(f.vertices)
+        head, glass = o.vertex_groups.get("SE_RigHead"), o.vertex_groups.get("SE_RigHelmetGlassBone")
+        if head is None:
+            continue
+        for v in o.data.vertices:
+            if v.index not in rim or any(glass is not None and e.group == glass.index and e.weight > 0 for e in v.groups):
+                continue
+            near = tree.find_n(o.matrix_world @ v.co, RIM_NEAREST)
+            if not near or near[0][2] >= RIM_NONE:
+                continue
+            f = min(max((RIM_NONE - near[0][2]) / (RIM_NONE - RIM_FULL), 0.0), 1.0)
+            acc = {"SE_RigHead": 1.0 - f}
+            ks = [1.0 / max(d, 1e-4) for _co, _i, d in near]
+            for (_co, i, _d), k in zip(near, ks):
+                for e in body.data.vertices[i].groups:
+                    acc[names[e.group]] = acc.get(names[e.group], 0.0) + f * e.weight * k / sum(ks)
+            top = sorted(acc.items(), key=lambda kv: -kv[1])[:MAX_INFLUENCES]
+            total = sum(x for _, x in top)
+            for g in o.vertex_groups:
+                g.remove([v.index])
+            for b, x in top:
+                if x > 0:
+                    (o.vertex_groups.get(b) or o.vertex_groups.new(name=b)).add([v.index], x / total, "REPLACE")
+            moved += 1
+    print("BODYEXPORT helmet rim: %d vertices follow the neck" % moved)
 
 
 # --- SEUT, headless (as tools/armour) --------------------------------------------------------------------------------
@@ -583,7 +652,7 @@ def main():
             textures = {m["name"]: m["textures"] for m in json.load(fh)["materials"]}
         for o in suit:
             suit_materials(o, textures)
-        first_person += [m for m in ("SF_Suit_Booted_Head", "SF_Suit_Booted_Headlight") if m in LAYERS]
+        first_person += [m for m in ("Head", "Headlight") if m in LAYERS]
 
     for o, kind, src, name in ours:
         weights, unmapped = se_weights(o, heads, mpfb_bones)
@@ -610,6 +679,8 @@ def main():
         mod.object = arm
         print("BODYEXPORT %s (%s, %s %s): %d vertices, %d bones" % (o.name, kind, src["fit"], src["look"],
                                                                    len(o.data.vertices), len(groups)))
+    if suit:
+        helmet_rim_to_neck(suit, own_body["Booted"], regions["Booted"])
     first_person = sorted(set(first_person))
     meshes = [o for o, _, _, _ in ours] + suit
     for o in meshes:                                            # each material's share of the vertices
@@ -665,7 +736,18 @@ def main():
     errors = [i.text for i in issues if i.issue_type == "ERROR"]
     print("BODYEXPORT result=%s %s %s%s" % (result, out, "made" if fresh else "NOT REBUILT",
                                             "; SEUT errors: %s" % errors if errors else ""))
-    if result != {"FINISHED"} or not fresh or errors:
+    ok = result == {"FINISHED"} and fresh and not errors
+    if ok:
+        manifest = JOB["manifest"]                              # the layers of the model just made, whole or none
+        try:
+            with open(manifest + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump({"model": NAME, "vertices": total, "first_person": first_person, "materials": LAYERS}, fh,
+                          indent=1, sort_keys=True)
+            os.replace(manifest + ".tmp", manifest)
+        except OSError as e:                                    # the old model goes back with its old manifest
+            print("BODYEXPORT manifest not written: %r" % e)
+            ok = False
+    if not ok:
         if before_t is not None:
             shutil.copy2(backup, out)
             os.remove(backup)
@@ -674,11 +756,6 @@ def main():
         sys.exit(1)
     if before_t is not None:
         os.remove(backup)
-    manifest = JOB["manifest"]                                  # the layers of the model just made, whole or none
-    with open(manifest + ".tmp", "w", encoding="utf-8") as fh:
-        json.dump({"model": NAME, "vertices": total, "first_person": first_person, "materials": LAYERS}, fh,
-                  indent=1, sort_keys=True)
-    os.replace(manifest + ".tmp", manifest)
     print("BODYEXPORT first-person hidden: %s" % " ".join(first_person))
 
 

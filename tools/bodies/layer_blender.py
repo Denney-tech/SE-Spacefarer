@@ -10,7 +10,8 @@ from it inward (against its normal; toward the head bone for hair, brows and las
 outer face within REACH, and a ray outward meets nothing worn (hair under the helmet's rim but inside the collar or
 behind the backpack stays hidden). Skin beyond an opening (the neck above the collar, the leg above a boot) meets
 nothing on the way in, so openings need no special case.
-Per check it reports the worst frame: how many vertices show through and how deep (cm), and in which clip.
+Per check it reports the worst frame: how many vertices show through and how deep (cm), and in which clip; a check
+with no item or shown geometry in the dump reports n null (not measured), never a clean 0.
 """
 import json
 import os
@@ -84,7 +85,7 @@ def through(pos, nrm, material, head, check):
 
 def measure(job):
     j, v, poses, material = load(job["dump"])
-    out = {c["name"]: {"n": 0, "cm": 0.0, "clip": None} for c in job["checks"]}
+    out = {c["name"]: {"n": None, "cm": None, "clip": None} for c in job["checks"]}   # None: nothing to measure
     for cname in job["clips"]:
         clip = next((c for c in j["clips"] if c["name"].lower() == cname.lower()), None)
         if clip is None:
@@ -94,7 +95,12 @@ def measure(job):
             pos, nrm, bones = posed(j, v, poses, clip, f)
             for c in job["checks"]:
                 r = through(pos, nrm, material, bones["SE_RigHead"], c)
-                if r and (r[0], r[1]) > (out[c["name"]]["n"], out[c["name"]]["cm"]):
+                if r is None:
+                    continue
+                o = out[c["name"]]
+                if o["n"] is None:
+                    out[c["name"]] = o = {"n": 0, "cm": 0.0, "clip": None}
+                if (r[0], r[1]) > (o["n"], o["cm"]):
                     out[c["name"]] = {"n": r[0], "cm": r[1], "clip": "%s@%d" % (cname, f)}
     return out
 
