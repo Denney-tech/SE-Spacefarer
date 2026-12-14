@@ -470,7 +470,14 @@ def main():
     a = ap.parse_args()
     if a.layers or a.check_layers:
         names = [(body_name(s, b, h, a.base), s) for s, b, h in BODIES]
-        names = [(n, s) for n, s in names if (not a.only or n in a.only.split(",")) and os.path.exists(layers_record(n))]
+        if a.only:                                          # every body asked for, or an error naming the rest
+            asked = [n for n in a.only.split(",") if n]
+            known = {n for n, _ in names}
+            missing = [n for n in asked if n not in known or not os.path.exists(layers_record(n))]
+            if missing:
+                raise SystemExit("error: no layer record for %s (unknown, or not built yet)" % ", ".join(missing))
+            names = [(n, s) for n, s in names if n in asked]
+        names = [(n, s) for n, s in names if os.path.exists(layers_record(n))]
         if not names:
             raise SystemExit("error: no body has a layer record; build first")
     if a.check_layers:
