@@ -328,8 +328,8 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
          the jetpack's flight poses, emotes and pointing, the medical room and the survival kit;
        - held-tool alignment: tools hang on SE's hand bone, so the palm and grip must meet them as the glove does.
      - **Next phase, gear layers** (notes, 2026-12-13): the fit becomes per layer of worn gear, not one setting.
-       - **Boots** restore the booted height (no drop: SE's ankle is the boot's) and SE's foot length; barefoot keeps
-         the drop.
+       - **Boots** restore the booted height (no drop: SE's ankle is the boot's); barefoot keeps the drop. Built in
+         3e as the Booted fit, the feet keeping their own length inside the boot.
        - **Suits** move the shoulders toward SE's (`BODY_SHOULDERS` toward 1) and the bulk toward the vanilla suit;
          a suit's mesh is fitted over the body as it stands in that layer.
        - **Gloves** restore SE's finger lengths, so a gloved hand grips as the vanilla glove does.
@@ -338,6 +338,41 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
          the body are drawn over it as now.
      - **Hair:** MakeHuman's blonde tint is a shader (litsphere) that SE lacks, so tinted hair comes out grey; heads use
        hair whose own texture has the colour.
+   - **3e, layering** (plan approved 2026-12-13; stage A, the tool, on `phase3e-layers`):
+     - **Mod first, plugin enhances** (user, 2026-12-13): the mod works as far as it can alone; with the plugins loaded
+       they improve on it, never replace it. **Mod-only:** one model per body carries every layer as alpha-masked
+       parts, both fits whole (user: "whole body for mod-only"). **Plugin:** swaps real models (meshes, bones,
+       animations) per worn combination; the mod ships those separate meshes too, and the plugin's presence decides
+       which models a character uses.
+     - **The mod's lever** (decompiled 1.211): `Render.TextureChanges` (as `GearLooks.Paint` already sets). The DX11
+       renderer keeps one `MyTextureChange` per material, laid over the model's own textures (only its non-null
+       slots), and a new change for a material replaces its previous one whole; a material left out of the next
+       dictionary keeps its last change (only a null dictionary clears all). So the mod sends one entry per layer
+       material every time: skin slots and mask together, black to hide; a mask left null brings back the model's
+       own. An alphamask counts only on `ALPHA_MASKED` techniques (`ALPHA_MASKED_SINGLE_SIDED` keeps back-face
+       culling). Materials are keyed by name, textures and technique, so every body model uses the same names.
+     - **Model layout** (`export_blender.py`, `OUT/NAME_layers.json`): materials `SF_<Layer>_<Fit>_<Part>`:
+       `Body` (Neck, Torso, Arms, Hands, Legs, Feet), `Head<Look>` (Skin, Eyes, Brows, Lashes), `Hair` (by style),
+       `Base` (Top, Shorts), `Suit` (Keen's astronaut mesh and visor glass on his own textures, his material names
+       kept so the game's skins map onto them; fit Booted). Fits: Barefoot (the 3 cm drop) and Booted (`BODY_FIT`:
+       no drop, the feet along SE's inside the boots). The barefoot body, own head, hair and base layer show by
+       default; the rest carry a black mask, and the manifest names the mask that shows each. An other head is the
+       other look's head region set on the body's neck (3 vertex rings blend it in), on the body's skin texture.
+       About 50k vertices a body, 60k with a second head (`ALT_LOOKS`: male and female average).
+     - **Sheets:** `build.py --layers` draws each body in the combinations the rules will produce, with the changes
+       the mod would send (barefoot base; base with Keen's boots and gloves; suit; suit without helmet; other head),
+       beside the vanilla astronaut on the suited rows.
+     - **Keen's suit parts:** `Head` is the helmet shell with the visor glass (his game model merges them; the glass
+       has its own bone for the helmet's animation), `Boots` only the shoe (the shaft is the suit's legs), the gloves
+       end at a cuff. Plain (unsealed) boots and gloves are stage C.
+     - **Stages:** A, the tool (layout, sheets, `--check-layers`; the user judges the sheets before any in-game test).
+       B, the mod shows layers: `Core/LayerRules.cs` (worn slots -> shown materials), `GearLooks` merges the masks
+       into Paint's dictionary, the masks ship; the user tests in game (shadows, first person, other players, frame
+       cost); plugin: hidden parts switched off (`UpdateModelProperties`). C, rules: Top and Bottoms slots, two-form
+       helmets, gloves and boots, no suit keeps the helmet open (`SwitchHelmet`), the breathing mask (researched
+       first), Pack items keeping the jetpack off (`SwitchThrusts`), scenarios. D, heads, hairstyles and men's facial
+       hair (a CC0 source first), saved by identity, the skin's tone following the head. Pull requests: A alone (tool
+       only), B and C together, D alone.
    - **Gear by skin and suit** (user, 2026-12-12; this widens 3c):
      - **A unique set per skin:** each of the 48 character skins gets its own meshes for every slot, shaped to its
        theme and to each item's purpose (stat themes and cosmetic sets alike), growing with the tier.
