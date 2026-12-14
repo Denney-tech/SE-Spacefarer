@@ -365,6 +365,11 @@ rest. Other mods (Hired Hands first) give gear to their bots through an API.
      - **Keen's suit parts:** `Head` is the helmet shell with the visor glass (his game model merges them; the glass
        has its own bone for the helmet's animation), `Boots` only the shoe (the shaft is the suit's legs), the gloves
        end at a cuff. Plain (unsealed) boots and gloves are stage C.
+     - **Hair under helmets** (user, 2026-12-13): nothing is hidden under a helmet. Each long hairstyle gets a short,
+       cut variant of the same style that the mod shows silently while a helmet (and suit) is worn; short styles
+       need none, and long beards get the same treatment. A helmet without a suit may clip less, by its design. The
+       first sheets showed the ponytail out of the helmet's back where a seat hides the backpack, and the chin under
+       the helmet's rim on the ladder (the head not posed as the helmet is).
      - **Stages:** A, the tool (layout, sheets, `--check-layers`; the user judges the sheets before any in-game test).
        B, the mod shows layers: `Core/LayerRules.cs` (worn slots -> shown materials), `GearLooks` merges the masks
        into Paint's dictionary, the masks ship; the user tests in game (shadows, first person, other players, frame
