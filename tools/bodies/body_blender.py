@@ -5,7 +5,8 @@ r"""Build one Spacefarer base body with MPFB (MakeHuman's Blender add-on; CC0 ba
 SEX is male or female; BUILD is slim, average or heavy. Writes OUT_DIR/NAME.blend and NAME_front.png / NAME_side.png.
 With DUMP_DIR (a dump-character dump of the vanilla astronaut), the body is fitted to SE's skeleton: scaled as a
 whole, its limbs turned and stretched onto SE's joints, keeping its own shoulders, hands and feet, and lowered until
-the bare feet stand on the floor (see fit_to_se).
+the bare feet stand on the floor (see fit_to_se). BODY_FIT=booted fits it for boots instead: no drop, the feet along
+SE's (inside the boots), the whole body 3 cm taller (user, 2026-12-13: the mod-only model carries both fits whole).
 The base layer is garment meshes over plain skin (BODY_BASE=athletic|underwear): MakeHuman CC0 clothes where one
 fits, else garments cut from the body. BODY_HEAD picks the head (see HEADS); BODY_POSES=1 also
 renders test poses. export_blender.py turns NAME.blend into the game's model; build.py runs both for every body.
@@ -60,6 +61,9 @@ HEADS = {
 HEAD = os.environ.get("BODY_HEAD", "default")
 # How far the shoulders follow SE's suit-wide joints: 0 keeps the body's own, 1 puts them on SE's (see fit_to_se)
 SHOULDERS = float(os.environ.get("BODY_SHOULDERS", "0"))
+FIT = os.environ.get("BODY_FIT", "barefoot")
+if FIT not in ("barefoot", "booted"):
+    raise SystemExit("error: unknown BODY_FIT %r; known: barefoot, booted" % FIT)
 if HEAD not in HEADS[SEX]:
     raise SystemExit("error: unknown head %r for %s; known: %s" % (HEAD, SEX, ", ".join(HEADS[SEX])))
 LOOK = HEADS[SEX][HEAD]
@@ -368,10 +372,13 @@ def fit_to_se(body, rig, joints):
         return (heel.z - ball.z) / (heel.y - ball.y)
     # SE's foot points down to the boot's toe, so a shorter bare foot along it stands on tiptoe: turn it, heel down,
     # until heel and ball sit level.
-    tilt = -math.atan(sole_slope(deforms(0.0)))
-    drop = lowest(deforms(0.0, tilt))
+    if FIT == "booted":                                         # on SE's joints, the feet as SE's boots point
+        tilt, drop = 0.0, 0.0
+    else:
+        tilt = -math.atan(sole_slope(deforms(0.0)))
+        drop = lowest(deforms(0.0, tilt))
     deform = deforms(drop, tilt)
-    print("BODYFIT drop %.3f, feet turned %.1f degrees" % (drop, math.degrees(tilt)))
+    print("BODYFIT %s: drop %.3f, feet turned %.1f degrees" % (FIT, drop, math.degrees(tilt)))
 
     def skin(obj):
         """Move obj's vertices by linear-blend skinning over the mapped bones; returns (rest, fitted, unweighted)."""
